@@ -1,0 +1,64 @@
+name: One-time guarded Core ref hygiene
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  hygiene:
+    if: github.repository == 'martaxi-boss/Core-sites' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/core-v3-ref-hygiene-20261201' && github.event.pull_request.user.login == 'martaxi-boss'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Validate merged PR heads and main ancestry; reject open PR references
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const targets = [[2,"feature/growth-engine-v2-20261119","2b0f7c36a69d8a53cf41bd5352fc3a4314e8ac80","e47a1f9abfaf4064a0be93adc8c094978d2ac583"],[3,"pilot/lowcost-only-20261119","fe1d4bb054c0dac4bc9224f54476c36dd6745378","976636fa1cd7236c2a9d47a13f94e8d1a380f3ef"],[5,"fix/ferrari-seo-audit-20261119","2a76f407d17a51b1785387577128693e867dee59","bf3d0340e31fe9cdcde5ab302b2afc45e8de0bd6"],[7,"audit/lowcost-sitemap-console-readiness-20261119","7ea6892dea5ccc943ed505c2850910685ce31be4","4f7d5609b9a316fad582d022bed6a2fba958dc77"],[8,"audit/real-seo-pilot-20261119b","1ee282e85ce834fec39ae4f6933dc79f460e07a1","5ec6bbe1f08561a61866076d898823ea7152a23c"],[9,"feat/early-search-growth-20261201","b0a649e6a912210e233dfc27ae453d6bfa5db911","4654c3df876c19d39cc90618cdbc39fcbd540d49"]];
+            const opens = await github.paginate(github.rest.pulls.list, {owner, repo, state:'open', per_page:100});
+            for (const [number, branch, expected, mergedSha] of targets) {
+              const p = (await github.rest.pulls.get({owner, repo, pull_number:number})).data;
+              const ref = (await github.rest.git.getRef({owner, repo, ref:'heads/'+branch})).data;
+              if (!p.merged || p.base.ref !== 'main' || p.head.repo?.full_name !== owner+'/'+repo || p.head.ref !== branch || p.head.sha !== expected || p.merge_commit_sha !== mergedSha || ref.object.sha !== expected) throw Error('Ref or PR changed: '+branch);
+              const c = (await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead:'main...'+mergedSha})).data;
+              if (c.ahead_by !== 0 || !['behind','identical'].includes(c.status)) throw Error('Not integrated into main: '+branch);
+              if (opens.some(x => (x.head.repo?.full_name === owner+'/'+repo && x.head.ref === branch) || (x.base.repo?.full_name === owner+'/'+repo && x.base.ref === branch))) throw Error('Open PR uses '+branch);
+              core.info('Verified '+branch+' PR #'+number);
+            }
+      - name: Delete only exact verified merged heads atomically
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push --atomic --force-with-lease=refs/heads/feature/growth-engine-v2-20261119:2b0f7c36a69d8a53cf41bd5352fc3a4314e8ac80 --force-with-lease=refs/heads/pilot/lowcost-only-20261119:fe1d4bb054c0dac4bc9224f54476c36dd6745378 --force-with-lease=refs/heads/fix/ferrari-seo-audit-20261119:2a76f407d17a51b1785387577128693e867dee59 --force-with-lease=refs/heads/audit/lowcost-sitemap-console-readiness-20261119:7ea6892dea5ccc943ed505c2850910685ce31be4 --force-with-lease=refs/heads/audit/real-seo-pilot-20261119b:1ee282e85ce834fec39ae4f6933dc79f460e07a1 --force-with-lease=refs/heads/feat/early-search-growth-20261201:b0a649e6a912210e233dfc27ae453d6bfa5db911 origin :refs/heads/feature/growth-engine-v2-20261119 :refs/heads/pilot/lowcost-only-20261119 :refs/heads/fix/ferrari-seo-audit-20261119 :refs/heads/audit/lowcost-sitemap-console-readiness-20261119 :refs/heads/audit/real-seo-pilot-20261119b :refs/heads/feat/early-search-growth-20261201
+      - name: Verify deletions and close temporary PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo} = context.repo;
+            const targets = ["feature/growth-engine-v2-20261119","pilot/lowcost-only-20261119","fix/ferrari-seo-audit-20261119","audit/lowcost-sitemap-console-readiness-20261119","audit/real-seo-pilot-20261119b","feat/early-search-growth-20261201"];
+            for (const branch of targets) {
+              let exists = true;
+              try { await github.rest.git.getRef({owner,repo,ref:'heads/'+branch}); } catch (e) { if (e.status !== 404) throw e; exists = false; }
+              if (exists) throw Error('Ref remains: '+branch);
+              core.info('Deleted '+branch);
+            }
+            const pr = context.payload.pull_request;
+            const current = (await github.rest.pulls.get({owner,repo,pull_number:pr.number})).data;
+            if (current.state !== 'open' || current.head.sha !== pr.head.sha || current.head.ref !== 'chore/core-v3-ref-hygiene-20261201') throw Error('Temporary PR changed');
+            await github.rest.pulls.update({owner,repo,pull_number:pr.number,state:'closed'});
+      - name: Retire this temporary branch without touching main
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git push --force-with-lease=refs/heads/chore/core-v3-ref-hygiene-20261201:"$EXPECTED_HEAD" origin :refs/heads/chore/core-v3-ref-hygiene-20261201
