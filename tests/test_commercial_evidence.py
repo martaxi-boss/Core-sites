@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from growth_engine import cli
 from growth_engine.commercial import inspect_cards, issues
 from growth_engine.page_metrics import review_pages
+from growth_engine.planner import commercial_price_queue
 
 PAGE = "https://www.example.invalid/pt/products/hifu/"
 SITE = {"id": "test", "home": "https://www.example.invalid",
@@ -107,6 +108,29 @@ class CommercialCardsTests(unittest.TestCase):
         empty = inspect_cards('<section data-catalog-explorer><div class="empty-state--catalog"></div></section>', PAGE)
         self.assertTrue(empty["empty_catalog"])
         self.assertEqual(len(issues(empty)), 1)
+
+
+class CommercialPriorityTests(unittest.TestCase):
+    def test_price_review_uses_pt_once_and_does_not_mutate(self):
+        observations = [
+            {"url": PAGE, "commercial_cards": {"cards": 17, "old_price_notices": 10}},
+            {"url": PAGE.replace("/pt/", "/es/"),
+             "commercial_cards": {"cards": 17, "old_price_notices": 10}},
+            {"url": PAGE.replace("hifu/", "cavitation/"),
+             "commercial_cards": {"cards": 20, "old_price_notices": 16}},
+            {"url": PAGE.replace("hifu/", "laser/"),
+             "commercial_cards": {"cards": 16, "old_price_notices": 4}},
+        ]
+        audit = {"page_signals": observations, "partial_scan": False}
+        site = {"id": "lowcost-europa"}
+        queue = commercial_price_queue(audit, site)
+        self.assertEqual(len(queue), 2)
+        self.assertTrue(queue[0]["url"].endswith("cavitation/"))
+        self.assertEqual(queue[1]["url"], PAGE)
+        self.assertIn("16/20", queue[0]["problem"])
+        self.assertTrue(all(x["kind"] == "commercial" and not x["automatic_fix"] for x in queue))
+        self.assertEqual(commercial_price_queue({**audit, "partial_scan": True}, site), [])
+        self.assertEqual(commercial_price_queue(audit, {"id": "another"}), [])
 
 
 if __name__ == "__main__":
