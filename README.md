@@ -4,7 +4,7 @@ Core reutilizável para acompanhar e melhorar os sites de afiliação, sem proce
 
 ## Estado e objetivos
 
-**v2 (em validação):** motor de auditoria técnica e de oportunidades comerciais com prioridades P0/P1/P2, até dois briefings editoriais por site, análise de links internos e entrada opcional de dados reais do Search Console (CSV privado). Execução via GitHub Actions; apenas relatórios e propostas, sem alterar sites ou gerar visitas artificiais.
+**v3:** motor de auditoria técnica e de oportunidades comerciais com prioridades P0/P1/P2, até dois briefings editoriais por site, análise de links internos e entrada opcional de dados reais do Search Console (CSV privado). O perfil `early_site` é exclusivo do piloto Low Cost Europa: distingue sinais iniciais de sinais com maior suporte, sem autorizar edições automáticas. Execução via GitHub Actions; apenas relatórios e propostas, sem alterar sites ou gerar visitas artificiais.
 
 **Piloto ativo: apenas Low Cost Europa** (`https://www.lowcost-europa.eu/`).
 
@@ -44,6 +44,23 @@ python3 -m growth_engine.cli --config sites.json --audit-dir reports --out repor
 O workflow automático do GitHub Actions para este piloto analisa só o Low Cost Europa e não instala nada na VPS e usa o runner temporário do próprio GitHub.
 A cadência inicial é diária, 07:21 UTC. É possível iniciar uma auditoria manual em **Actions → SEO Growth Core → Run workflow**.
 
+## Análise privada opcional do Search Console
+
+O modo público continua diário e sem credenciais. A análise privada usa CSVs conjuntos de página + consulta (e país para detetar sobreposição por mercado), exportados com autorização, guardados fora do checkout. Não usar Windsor.ai, OAuth permanente ou dados privados no GitHub Actions.
+
+Em ambiente local, depois da auditoria pública:
+
+```bash
+python3 -m growth_engine.cli --config sites.json --audit-dir reports --out reports \
+  --gsc-dir /caminho/privado/atual --private-out /caminho/privado/nova-revisao
+```
+
+Para comparar dois períodos completos e consecutivos de 7 ou 28 dias, acrescentar
+`--previous-gsc-dir /caminho/privado/anterior --current-window 2026-11-08:2026-11-14 --previous-window 2026-11-01:2026-11-07`
+(datas meramente ilustrativas). Usar a mesma propriedade, tipo de pesquisa, país e dispositivo. Os CSVs têm o nome `lowcost-europa.csv`; não juntar tabelas independentes de páginas e consultas por aproximação. O relatório privado é opcional, numa pasta nova separada do checkout e dos relatórios públicos (permissões 0700/0600 em POSIX). Não publicar nem sincronizar esses dados. Não são necessários novos serviços, instalações na VPS ou tarefas agendadas.
+
+O perfil inicial propõe revisão quando há pelo menos 5 impressões nas posições 4–30, ou 10 nas posições acima de 30 até 80, sem cliques. São limiares heurísticos, não previsões de ranking; sinais iniciais precisam de confirmação antes de editar. A regra já existente de 20 impressões, posição 2–35 e CTR abaixo de 3% tem prioridade. As comparações incluem apenas pares consulta/página/país presentes e não contraditórios nos dois períodos; ausência não significa zero. Sobreposição entre páginas no mesmo país/idioma é hipótese de revisão, não prova de canibalização.
+
 ## Limitações relevantes
 
 - Não gera visitas, simulações humanas, proxies ou CTR artificial.
@@ -52,4 +69,4 @@ A cadência inicial é diária, 07:21 UTC. É possível iniciar uma auditoria ma
 - Não faz publicação massiva, spam, alteração de afiliação ou reenvio repetitivo de URLs.
 - O Google decide indexação e posicionamento; nenhuma ferramenta garante ranking.
 
-Para crescimento de verdade, a fase seguinte liga dados oficiais da Search Console de forma autorizada, prepara melhorias específicas por PR nos sites e mede cliques reais para o afiliado. **Nenhum código de projetos externos foi copiado; foram estudadas as ideias e reimplementadas funcionalidades limitadas e próprias.**
+Para ativar a análise comercial com dados reais, ainda é necessário fornecer uma exportação privada autorizada. Alterações específicas no site exigem PR revisto e validação; medir o efeito com dados reais, não com visitas simuladas. **Nenhum código de projetos externos foi copiado; foram estudadas as ideias e reimplementadas funcionalidades limitadas e próprias.**

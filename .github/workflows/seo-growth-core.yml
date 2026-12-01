@@ -9,7 +9,9 @@ on:
     paths:
       - 'sites.json'
       - '.github/workflows/seo-growth-core.yml'
-      - 'growth_engine/seo_readiness.py'
+      - 'growth_engine/**'
+      - 'seo_growth_core.py'
+      - 'tests/**'
   pull_request:
     branches: [main]
     paths:

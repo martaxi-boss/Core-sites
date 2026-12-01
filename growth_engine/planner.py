@@ -97,15 +97,18 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
     pages = report.get("page_signals", [])
     by_url = {p["url"]: p for p in pages}
     ideas = list(report.get("growth_opportunities", []))
-    gsc = page_opportunities(gsc_rows or [], set(by_url)) if gsc_rows is not None else []
+    focus = site.get("focus_path_contains", ["/products/", "/categoria/"])
+    commercial_urls = {url for url in by_url if any(part in urlsplit(url).path for part in focus)}
+    gsc = page_opportunities(
+        gsc_rows or [], commercial_urls, early_stage=site.get("gsc_profile") == "early_site"
+    ) if gsc_rows is not None else []
     opportunity_by_page = {}
     for item in gsc:
         opportunity_by_page.setdefault(item["page"], item)
         # Search-demand evidence can reveal an opportunity on an otherwise rich page.
         # Without that data, the scanner must not invent missing buyer guides.
         url = item["page"]
-        focus = site.get("focus_path_contains", ["/products/", "/categoria/"])
-        if (url in by_url and any(p in urlsplit(url).path for p in focus)
+        if (url in commercial_urls
                 and not any(old.get("url") == url for old in ideas)):
             ideas.append({"url": url, "title": by_url[url].get("title", ""),
                           "incoming_links": by_url[url].get("incoming_links", 0)})
@@ -115,7 +118,8 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
         # Avoid generating thin product text; prefer category pages and PT market.
         category_first = 0 if site.get("id") == "sevelora" and path.startswith("/categoria/") else 1
         locale = 0 if path.startswith("/pt/") else (2 if path.startswith("/es/") else 1)
-        return (0 if g else 1, -(g["impressions"] if g else 0),
+        return (0 if g and g["signal"] == "established" else (1 if g else 2),
+                -(g["impressions"] if g else 0),
                 category_first, locale, item.get("incoming_links", 0), item["url"])
     chosen = []
     for idea in sorted(ideas, key=order):
@@ -150,9 +154,11 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
             "url": page["url"], "working_title": title,
             "intent": "Ajudar um comprador português a escolher, sem repetir informação genérica do fornecedor.",
             "why": (f"Pesquisa observada: {g['impressions']} impressões, "
-                    f"{g['clicks']} cliques, posição média {g['position']} (linha GSC)."
+                    f"{g['clicks']} cliques, posição média {g['position']} (linha GSC). "
+                    + g["reason"]
                     if g else "Oportunidade editorial heurística observada na página pública; procura ainda não confirmada."),
             "gsc_query": g["query"] if g else None,
+            "review_only_early_signal": bool(g and g["signal"] == "early_signal"),
             "suggested_sections": sections, "internal_link_suggestion": link,
             "review_checks": [
                 "Confirmar fontes, termos e detalhes atuais antes de escrever",
@@ -175,12 +181,14 @@ def plan(report: dict, site: dict, gsc_rows: list[GscRow] | None = None,
         queue.append({
             "priority": "P2", "kind": "editorial", "url": item["url"],
             "problem": "Oportunidade de reforçar informação útil para quem quer comprar",
-            "recommended_action": "Preparar guia original a partir do briefing e validar antes de publicar",
+            "recommended_action": ("Confirmar a procura com mais dados antes de qualquer edição"
+                                   if item["review_only_early_signal"] else
+                                   "Preparar guia original a partir do briefing e validar antes de publicar"),
             "evidence": "GSC export row + sampled HTML" if item["gsc_query"] else "sampled HTML only, unverified demand",
             "automatic_fix": False,
         })
     return {
-        "version": "0.2.0", "site": site["id"],
+        "version": "0.3.0", "site": site["id"],
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "source_audit": {
             "checked_at_utc": report.get("checked_at_utc"),
@@ -229,6 +237,8 @@ def markdown(result: dict, public: bool = True) -> str:
             "",
             ("Motivo: observações de Search Console (detalhes confidenciais)." if public and b["gsc_query"]
              else f"Motivo: {b['why']}"),
+            ("Sinal preliminar: confirmar com novos dados; não publicar automaticamente."
+             if b.get("review_only_early_signal") else ""),
             "", f"Objetivo: {b['intent']}", "", "Estrutura a estudar:"])
         for section in b["suggested_sections"]:
             lines.append(f"- {section}")

@@ -3,6 +3,7 @@ reports/
 gsc-private/
 private/
 *.gsc.csv
+*.private.json
 __pycache__/
 *.py[cod]
 .venv/
