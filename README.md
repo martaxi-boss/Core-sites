@@ -61,6 +61,17 @@ Para comparar dois períodos completos e consecutivos de 7 ou 28 dias, acrescent
 
 O perfil inicial propõe revisão quando há pelo menos 5 impressões nas posições 4–30, ou 10 nas posições acima de 30 até 80, sem cliques. São limiares heurísticos, não previsões de ranking; sinais iniciais precisam de confirmação antes de editar. A regra já existente de 20 impressões, posição 2–35 e CTR abaixo de 3% tem prioridade. As comparações incluem apenas pares consulta/página/país presentes e não contraditórios nos dois períodos; ausência não significa zero. Sobreposição entre páginas no mesmo país/idioma é hipótese de revisão, não prova de canibalização.
 
+### Ponto de partida a partir de capturas
+
+Quando ainda não existe CSV conjunto, é possível validar um ficheiro JSON local de observações agregadas do próprio Search Console, sem as confundir com dados por consulta/página:
+
+```bash
+python3 -m growth_engine.cli --config sites.json --audit-dir reports --out reports \
+  --baseline-json /caminho/privado/baseline.json --private-out /caminho/privado/nova-revisao
+```
+
+O formato `schema_version: 1` exige o site e propriedade de domínio correspondentes, origem `owner_search_console_screenshots`, data de captura, período visível, cliques/impressões agregados, termos observados sem métricas inventadas, cobertura filtrada pelo sitemap TXT com a sua data e estado das leituras TXT/XML. A cobertura e o CTR são calculados localmente. A posição média fica desconhecida; a análise conjunta continua `not_connected` até existir CSV. O ficheiro privado nunca entra no GitHub Actions, nos relatórios públicos ou no checkout. Pode acompanhar a análise conjunta com `--gsc-dir` quando disponível.
+
 ## Limitações relevantes
 
 - Não gera visitas, simulações humanas, proxies ou CTR artificial.
