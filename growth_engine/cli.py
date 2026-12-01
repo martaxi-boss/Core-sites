@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .baseline import load_baseline
 from .gsc import compare_periods, load_csv, query_overlaps, validate_windows
 from .planner import markdown, plan
 from .privacy import redact_report
@@ -43,17 +44,20 @@ def main() -> int:
     p.add_argument("--previous-gsc-dir", help="Previous comparable joint query+page CSVs")
     p.add_argument("--current-window", help="Owner-declared YYYY-MM-DD:YYYY-MM-DD")
     p.add_argument("--previous-window", help="Owner-declared YYYY-MM-DD:YYYY-MM-DD")
+    p.add_argument("--baseline-json", help="LOCAL owner screenshot aggregate baseline, not a joint query/page export")
     p.add_argument("--private-out", help="NEW private directory outside checkout and public output; raw local evidence")
     args = p.parse_args()
     private_args = (args.gsc_dir, args.previous_gsc_dir, args.current_window,
-                    args.previous_window, args.private_out)
+                    args.previous_window, args.private_out, args.baseline_json)
     if any(private_args) and os.getenv("GITHUB_ACTIONS", "").lower() == "true":
         p.error("Private GSC exports must never be read in public GitHub Actions artifacts")
     comparison_args = (args.previous_gsc_dir, args.current_window, args.previous_window)
     if any(comparison_args) and not (all(comparison_args) and args.gsc_dir and args.private_out):
         p.error("Comparison needs both exports, both windows and --private-out")
-    if args.private_out and not args.gsc_dir:
-        p.error("--private-out requires --gsc-dir")
+    if args.private_out and not (args.gsc_dir or args.baseline_json):
+        p.error("--private-out requires --gsc-dir or --baseline-json")
+    if args.baseline_json and not args.private_out:
+        p.error("--baseline-json requires --private-out")
     if all(comparison_args):
         try:
             validate_windows(args.current_window, args.previous_window)
@@ -62,6 +66,14 @@ def main() -> int:
         if Path(args.gsc_dir).resolve() == Path(args.previous_gsc_dir).resolve():
             p.error("Current and previous exports must be in separate directories")
     sites = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    baseline = None
+    if args.baseline_json:
+        if len(sites["sites"]) != 1:
+            p.error("Screenshot baseline requires a single-site configuration")
+        try:
+            baseline = load_baseline(Path(args.baseline_json), sites["sites"][0])
+        except (ValueError, KeyError, TypeError, AttributeError, OSError):
+            p.error("Invalid or unavailable private baseline")
     out = Path(args.out)
     private = None
     if args.private_out:
@@ -92,13 +104,15 @@ def main() -> int:
         (out / (site["id"] + ".growth.json")).write_text(
             json.dumps(redact_report(growth), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (out / (site["id"] + ".growth.md")).write_text(markdown(growth, public=True), encoding="utf-8")
-        if private is not None and rows is not None:
+        if private is not None and (rows is not None or baseline is not None):
             sample = {page["url"] for page in audit.get("page_signals", [])}
             review = {
                 "plan": growth,
-                "possible_query_overlaps": query_overlaps(rows, sample),
+                "possible_query_overlaps": query_overlaps(rows, sample) if rows is not None else None,
                 "period_comparison": {"status": "not_requested"},
             }
+            if baseline is not None:
+                review["aggregate_baseline"] = baseline
             if args.previous_gsc_dir:
                 path = Path(args.previous_gsc_dir) / (site["id"] + ".csv")
                 if not path.exists():
@@ -117,6 +131,8 @@ def main() -> int:
                         "caution": "Dates and equal search type, country and device scope must be confirmed by the exporter; missing rows are not zero.",
                     }
             write_private_report(private, site["id"], review)
+        if baseline is not None:
+            print(f"{site['id']}: private aggregate baseline accepted; not a joint search export")
         if rows is not None:
             print(f"{site['id']}: GSC evaluated locally; public JSON and Markdown are redacted")
         else:
