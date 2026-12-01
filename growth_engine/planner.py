@@ -173,9 +173,37 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
     return chosen
 
 
+def commercial_price_queue(report: dict, site: dict, limit: int = 2) -> list[dict]:
+    """Bounded owner review of visible old-price notices, not an automatic refresh."""
+    if site.get("id") != "lowcost-europa":
+        return []
+    if report.get("partial_scan", True):
+        return []
+    pages = []
+    for page in report.get("page_signals", []):
+        if not urlsplit(page["url"]).path.startswith("/pt/products/"):
+            continue
+        cards = page.get("commercial_cards", {})
+        count = cards.get("old_price_notices", 0)
+        total = cards.get("cards", 0)
+        if type(count) is int and type(total) is int and 0 < count <= total:
+            pages.append((count, total, page["url"]))
+    return [{
+        "priority": "P2", "kind": "commercial", "url": url,
+        "problem": f"{count}/{total} cartões apresentam aviso de preço observado há mais de sete dias",
+        "recommended_action": (
+            "Rever primeiro as ofertas com aviso na fonte autorizada; "
+            "preservar URLs manuais e não atualizar preços automaticamente"
+        ),
+        "evidence": "public PT card markup, not proof of inaccurate price or demand",
+        "automatic_fix": False,
+    } for count, total, url in sorted(pages, key=lambda x: (-x[0], x[2]))[:max(0, limit)]]
+
+
 def plan(report: dict, site: dict, gsc_rows: list[GscRow] | None = None,
          gsc_diagnostics: dict | None = None) -> dict:
     queue = technical_queue(report, limit=8)
+    queue.extend(commercial_price_queue(report, site))
     briefs = commercial_briefs(report, site, gsc_rows=gsc_rows, limit=2)
     for item in briefs:
         queue.append({
