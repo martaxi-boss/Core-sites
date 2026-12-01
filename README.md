@@ -72,6 +72,21 @@ python3 -m growth_engine.cli --config sites.json --audit-dir reports --out repor
 
 O formato `schema_version: 1` exige o site e propriedade de domínio correspondentes, origem `owner_search_console_screenshots`, data de captura, período visível, cliques/impressões agregados, termos observados sem métricas inventadas, cobertura filtrada pelo sitemap TXT com a sua data e estado das leituras TXT/XML. A cobertura e o CTR são calculados localmente. A posição média fica desconhecida; a análise conjunta continua `not_connected` até existir CSV. O ficheiro privado nunca entra no GitHub Actions, nos relatórios públicos ou no checkout. Pode acompanhar a análise conjunta com `--gsc-dir` quando disponível.
 
+### Exportação normal de páginas e percurso comercial
+
+O Core verifica os cartões realmente publicados nas páginas de categoria PT/ES do Low Cost: preço observado em EUR, referência de imagem HTTPS com alt, botão afiliado esperado e duplicados. Não abre os links afiliados nem conta pedidos de imagens. A auditoria HTML não comprova disponibilidade, entrega, cliques ou vendas.
+
+A exportação normal do Search Console já é utilizável, sem construir manualmente o CSV conjunto. Guardar o ZIP ou a tabela Páginas.csv fora do checkout. Em modo local, com a auditoria existente em reports:
+
+```bash
+python3 -m growth_engine.cli --config sites.json --audit-dir reports --out reports \
+  --page-export /caminho/privado/exportacao.zip \
+  --page-export-scope "Web; 28 dias; todos os países e dispositivos; datas confirmadas pelo proprietário" \
+  --private-out /caminho/privado/nova-revisao
+```
+
+As propostas específicas e as métricas por página ficam exclusivamente no relatório privado. O campo scope descreve os filtros e datas observados na exportação, não é uma verificação automática da origem. O módulo não junta as tabelas independentes de consultas e páginas, não atribui país com base no idioma do URL e não calcula vendas. A entrada conjunta anterior mantém-se disponível para decisões ao nível da consulta. Não há novas tarefas, dependências ou serviços.
+
 ## Limitações relevantes
 
 - Não gera visitas, simulações humanas, proxies ou CTR artificial.

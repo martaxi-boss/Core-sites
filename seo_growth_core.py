@@ -20,6 +20,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 import xml.etree.ElementTree as ET
 
+from growth_engine.commercial import inspect_cards, issues as card_issues
+
 AGENT = "SEO-Growth-Core/1.0 (read-only sitemap audit; repository martaxi-boss/Core-sites)"
 MAX_BYTES = 2_000_000
 TIMEOUT = 12
@@ -238,7 +240,8 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
                 add(findings, "important", url, "Sitemap URL is not HTML", "Check page content type")
                 continue
             parser = PageParser()
-            parser.feed(html.decode("utf-8", errors="replace"))
+            decoded = html.decode("utf-8", errors="replace")
+            parser.feed(decoded)
             rec = {
                 "url": url, "title": parser.title, "description": parser.description,
                 "canonical": parser.canonical, "h1": parser.h1,
@@ -248,6 +251,12 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
                 "outbound_internal": sorted({s for href in parser.links if
                     (s := safe_url(href, host, url)) is not None}),
             }
+            if name == "lowcost-europa":
+                metrics = inspect_cards(decoded, url)
+                if metrics is not None:
+                    rec["commercial_cards"] = metrics
+                    for level, problem, action in card_issues(metrics):
+                        add(findings, level, url, problem, action)
             records.append(rec)
             if not rec["title"]:
                 add(findings, "critical", url, "Missing HTML title", "Write a unique, descriptive title")
@@ -318,7 +327,8 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
     signals = [
         {"url": r["url"], "title": r["title"], "words": r["words"],
          "has_structured_data": r["structured_data"], "incoming_links": inbound[r["url"]],
-         "outbound_internal": r["outbound_internal"]}
+         "outbound_internal": r["outbound_internal"],
+         **({"commercial_cards": r["commercial_cards"]} if "commercial_cards" in r else {})}
         for r in records
     ]
     return {
@@ -356,6 +366,20 @@ def markdown(report: dict) -> str:
                    f"(sampled inbound links: {idea['incoming_links']}).")
     if not report["growth_opportunities"]:
         out.append("No obvious thin-content/internal-link gaps among sampled commercial pages. Demand evidence from Search Console is still needed; do not invent extra guides.")
+    cards = [p for p in report.get("page_signals", []) if "commercial_cards" in p]
+    if report["site"] == "lowcost-europa":
+        out.extend(["", "## Commercial buying-path readiness", "",
+                    "Observed HTML only; no affiliate routes or image URLs requested. "
+                    "PT and ES versions are separate observations, not additional products."])
+        for page in cards:
+            m = page["commercial_cards"]
+            out.append(f"- [{page['url']}]({page['url']}): {m['cards']} cards; "
+                       f"{m['price_cards']} observed EUR prices, {m['image_cards']} image references, "
+                       f"{m['affiliate_cta_cards']} sponsored purchase links; "
+                       f"{m['old_price_notices']} visible old-price notices.")
+        if not cards:
+            out.append("No commercial markup observations in this sample; coverage unknown.")
+        out.append("Buy-path markup does not prove stock, delivery, product equivalence, real clicks or sales.")
     out.extend(["", "## Next autonomous phase", "",
         "1. Read real Google Search Console query/page data when a permitted read-only connector exists.",
         "2. Prepare targeted content/internal-link PRs for explicit review; never mass-publish unverified claims.",
