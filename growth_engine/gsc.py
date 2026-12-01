@@ -6,6 +6,8 @@ Never save CSVs, credentials or search-query reports to a public GitHub reposito
 from __future__ import annotations
 
 import csv
+from datetime import date
+import math
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
@@ -46,6 +48,15 @@ def column_name(key: str) -> str:
     }.get(key, key)
 
 
+def country_key(value: str | None) -> str:
+    key = (value or "").strip().casefold()
+    if key in {"pt", "prt", "portugal"}:
+        return "prt"
+    if key in {"es", "esp", "spain", "españa", "espanha"}:
+        return "esp"
+    return key
+
+
 def load_csv(path: Path, hostname: str, country_filter: str | None = None) -> tuple[list[GscRow], dict]:
     """Return validated rows and import diagnostics; never claim complete GSC coverage."""
     data = path.read_text(encoding="utf-8-sig")
@@ -81,11 +92,14 @@ def load_csv(path: Path, hostname: str, country_filter: str | None = None) -> tu
                 dropped += 1
                 continue
             country = fields.get("country") or None
-            if country_filter and (not country or country.casefold() not in {country_filter.casefold(), "portugal", "prt", "pt"}):
+            if country_filter and (not country or country_key(country) != country_key(country_filter)):
                 dropped += 1
                 continue
             clicks_f, impressions_f = number(fields["clicks"]), number(fields["impressions"])
             position = number(fields["position"])
+            if not all(math.isfinite(x) for x in (clicks_f, impressions_f, position)):
+                dropped += 1
+                continue
             clicks, impressions = int(clicks_f), int(impressions_f)
             if (clicks_f != clicks or impressions_f != impressions or
                     impressions <= 0 or clicks < 0 or clicks > impressions or not 1 <= position <= 1000):
@@ -102,32 +116,125 @@ def load_csv(path: Path, hostname: str, country_filter: str | None = None) -> tu
     }
 
 
-def page_opportunities(rows: list[GscRow], sample_pages: set[str], limit: int = 5) -> list[dict]:
-    """Pick pages with observed search demand and opportunities for measured improvement.
+def _row_key(row: GscRow) -> tuple[str, str, str]:
+    return row.page, " ".join(row.query.casefold().split()), country_key(row.country)
 
-    Group by page; aggregating by unique query+page is safe only if export uses one
-    row per pair (GSC exports with additional dimensions can represent subsets).
-    We therefore use the maximum observed impressions for a page as a conservative
-    opportunity signal and never claim a site's total clicks or impressions.
+
+def _unambiguous_rows(rows: list[GscRow]) -> dict[tuple[str, str, str], GscRow]:
+    """Collapse exact repeated observations; exclude contradictory dimensions.
+
+    Additional hidden dimensions (e.g. devices) cannot safely be summed here.
     """
-    suggestions = []
-    by_page: dict[str, list[GscRow]] = {}
+    grouped: dict[tuple[str, str, str], GscRow] = {}
+    ambiguous = set()
     for row in rows:
-        if row.page in sample_pages:
-            by_page.setdefault(row.page, []).append(row)
-    for page, items in by_page.items():
-        candidates = sorted(items, key=lambda x: (-x.impressions, x.query))
-        for item in candidates[:2]:
-            if item.impressions < 20 or not 2.0 <= item.position <= 35.0:
-                continue
-            ctr = item.clicks / item.impressions
-            if ctr >= 0.03:
-                continue
-            suggestions.append({
-                "page": page, "query": item.query, "impressions": item.impressions,
-                "clicks": item.clicks, "position": round(item.position, 1),
-                "ctr": round(ctr, 4),
-                "reason": "Pesquisa observada com impressões e CTR baixo; avaliar intenção, título e conteúdo da página",
-                "evidence": "observed GSC export row; not a measured ranking uplift",
-            })
-    return sorted(suggestions, key=lambda x: (-x["impressions"], x["page"]))[:limit]
+        key = _row_key(row)
+        old = grouped.get(key)
+        if old is not None and (old.clicks, old.impressions, old.position) != (
+                row.clicks, row.impressions, row.position):
+            ambiguous.add(key)
+        else:
+            grouped.setdefault(key, row)
+    return {key: row for key, row in grouped.items() if key not in ambiguous}
+
+
+def page_opportunities(rows: list[GscRow], sample_pages: set[str], limit: int = 5,
+                       *, early_stage: bool = False) -> list[dict]:
+    """Select bounded review proposals, never estimates of future rankings.
+
+    Early signals are explicitly provisional: no CTR judgement on tiny samples.
+    The original established threshold remains the default for other sites.
+    """
+    if limit <= 0:
+        return []
+    by_page: dict[str, list[dict]] = {}
+    for item in _unambiguous_rows(rows).values():
+        if item.page not in sample_pages or item.impressions <= 0:
+            continue
+        ctr = item.clicks / item.impressions
+        established = item.impressions >= 20 and 2 <= item.position <= 35 and ctr < 0.03
+        early = early_stage and item.clicks == 0 and (
+            (item.impressions >= 5 and 4 <= item.position <= 30)
+            or (item.impressions >= 10 and 30 < item.position <= 80)
+        )
+        if not (established or early):
+            continue
+        signal = "established" if established else "early_signal"
+        reason = ("Pesquisa observada com impressões e CTR baixo; avaliar intenção, título e conteúdo"
+                  if established else
+                  "Sinal inicial de procura; amostra limitada, confirmar com novos dados antes de editar")
+        by_page.setdefault(item.page, []).append({
+            "page": item.page, "query": item.query, "impressions": item.impressions,
+            "clicks": item.clicks, "position": round(item.position, 1),
+            "ctr": round(ctr, 4), "signal": signal, "reason": reason,
+            "evidence": "observed GSC export row; not a measured ranking uplift",
+        })
+    def order(item):
+        return (item["signal"] != "established", -item["impressions"],
+                item["position"], item["page"], item["query"])
+    selected = []
+    for candidates in by_page.values():
+        selected.extend(sorted(candidates, key=order)[:2])
+    return sorted(selected, key=order)[:limit]
+
+
+def query_overlaps(rows: list[GscRow], sample_pages: set[str], limit: int = 5) -> list[dict]:
+    """Private same-locale/country review hints, not proof of cannibalization."""
+    groups = {}
+    for (page, query, market), row in _unambiguous_rows(rows).items():
+        if page not in sample_pages or row.impressions < 5 or not 1 <= row.position <= 80:
+            continue
+        path = urlsplit(page).path.strip("/").split("/")
+        locale = path[0] if path[0] in {"pt", "es"} else "default"
+        groups.setdefault((query, market, locale), []).append(row)
+    result = []
+    for (query, market, locale), items in groups.items():
+        if len({row.page for row in items}) < 2:
+            continue
+        # Same fixed language or unprefixed locale only. Never collapse locales.
+        ordered = sorted(items, key=lambda row: (-row.impressions, row.page))
+        result.append({
+            "query": query, "country": market or None, "locale": locale,
+            "pages": [{"page": row.page, "impressions": row.impressions,
+                       "position": row.position} for row in ordered[:5]],
+            "interpretation": "Possible overlap; verify intent and canonical/hreflang before any change.",
+        })
+    return sorted(result, key=lambda x: (-x["pages"][0]["impressions"], x["query"], x["locale"]))[:max(0, limit)]
+
+
+def validate_windows(current: str, previous: str) -> int:
+    """Require consecutive, inclusive 7- or 28-day periods supplied by the owner."""
+    def parse(value):
+        parts = value.split(":")
+        if len(parts) != 2:
+            raise ValueError("Use YYYY-MM-DD:YYYY-MM-DD for both periods")
+        start, end = (date.fromisoformat(x) for x in parts)
+        return start, end
+    start, end = parse(current)
+    old_start, old_end = parse(previous)
+    days = (end - start).days + 1
+    if days not in (7, 28) or (old_end - old_start).days + 1 != days or (start - old_end).days != 1:
+        raise ValueError("Periods must be consecutive, non-overlapping and both 7 or 28 days")
+    return days
+
+
+def compare_periods(current: list[GscRow], previous: list[GscRow],
+                    sample_pages: set[str], limit: int = 10) -> list[dict]:
+    """Compare only matched query/page/country rows, never substitute missing data."""
+    now = _unambiguous_rows(current)
+    before = _unambiguous_rows(previous)
+    results = []
+    for key in now.keys() & before.keys():
+        row, old = now[key], before[key]
+        if row.page not in sample_pages:
+            continue
+        results.append({
+            "page": row.page, "query": row.query, "country": key[2] or None,
+            "previous_impressions": old.impressions, "current_impressions": row.impressions,
+            "impression_change": row.impressions - old.impressions,
+            "click_change": row.clicks - old.clicks,
+            "position_change": round(row.position - old.position, 1),
+            "interpretation": "Negative position change means higher observed ranking; not causal evidence.",
+        })
+    return sorted(results, key=lambda x: (-max(x["previous_impressions"], x["current_impressions"]),
+                                          x["page"], x["query"], x["country"] or ""))[:max(0, limit)]
