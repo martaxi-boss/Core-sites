@@ -106,7 +106,7 @@ def load_csv(path: Path, hostname: str, country_filter: str | None = None) -> tu
                 dropped += 1
                 continue
             clean_page = "https://" + p.netloc.lower() + (p.path or "/")
-            result.append(GscRow(clean_page, query[:180], clicks, impressions, position, country))
+            result.append(GscRow(clean_page, query, clicks, impressions, position, country))
         except (ValueError, KeyError, TypeError):
             dropped += 1
     return result, {
@@ -117,7 +117,7 @@ def load_csv(path: Path, hostname: str, country_filter: str | None = None) -> tu
 
 
 def _row_key(row: GscRow) -> tuple[str, str, str]:
-    return row.page, " ".join(row.query.casefold().split()), country_key(row.country)
+    return row.page, row.query.strip(), country_key(row.country)
 
 
 def _unambiguous_rows(rows: list[GscRow]) -> dict[tuple[str, str, str], GscRow]:
@@ -182,7 +182,7 @@ def query_overlaps(rows: list[GscRow], sample_pages: set[str], limit: int = 5) -
     """Private same-locale/country review hints, not proof of cannibalization."""
     groups = {}
     for (page, query, market), row in _unambiguous_rows(rows).items():
-        if page not in sample_pages or row.impressions < 5 or not 1 <= row.position <= 80:
+        if not market or page not in sample_pages or row.impressions < 5 or not 1 <= row.position <= 80:
             continue
         path = urlsplit(page).path.strip("/").split("/")
         locale = path[0] if path[0] in {"pt", "es"} else "default"
