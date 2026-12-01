@@ -1,12 +1,12 @@
-# SEO Growth Core (v1, experimental, no deployment)
+# SEO Growth Core — operating roadmap (v3, local-first)
 
 Purpose: a shared, low-maintenance SEO growth backlog for existing and future affiliate websites.
 This core runs in isolated GitHub Actions runners. It never runs a resident daemon on the VPS.
 
-## Registered sites
+## Active pilot and standby
 
 - Low Cost Europa: https://www.lowcost-europa.eu (Django, manual catalogue; DO NOT edit links or products)
-- Sevelora: https://sevelora.eu (Next.js, Awin feed; DO NOT edit feed or secrets)
+- Sevelora: standby, not enabled in the current pilot; DO NOT edit feed or secrets.
 
 The site roster is in sites.json. Each entry must be the canonical HTTPS host
 and public XML sitemap, with bounded page count and shopping-related URL patterns.
@@ -42,11 +42,13 @@ a review heuristic, not a Google ranking factor. No invented keyword volume or f
 The GitHub Actions job schedules a daily run at 07:21 UTC only after the PR is merged.
 A manual workflow_dispatch can re-run it once it exists on main.
 
-## Phase 2: actual growth actions (separate approval)
+## Phase 3: private growth analysis and reviewed site actions
 
-Use read-only Google Search Console data for impressions, queries, click-through rate
-and actual country-level demand, where permitted credentials already exist; otherwise
-state explicitly that these metrics are unavailable. Choose buyer-intent queries.
+Use authorized local joint page/query CSV exports, never persistent OAuth or Windsor.ai.
+The Low Cost pilot opts into provisional signals for small samples; prioritize stronger signals,
+confirm provisional demand before editing, compare matched rows over adjacent 7/28-day windows,
+and review same-country/locale page overlap. See README for the private CLI and redaction rules.
+Without an authorized export, report that these metrics are unavailable. Choose buyer-intent queries.
 Prepare targeted site-specific PRs for original guides, improved internal linking,
 commercial CTA clarity and technical fixes. Human review precedes publication.
 
