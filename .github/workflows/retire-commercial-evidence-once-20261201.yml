@@ -1,0 +1,55 @@
+name: Retire one verified Lowcost intervention branch
+on:
+  pull_request:
+    branches: [main]
+    types: [opened]
+    paths:
+      - '.github/workflows/retire-commercial-evidence-once-20261201.yml'
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  cleanup:
+    if: github.repository == 'martaxi-boss/Core-sites' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/retire-commercial-evidence-20261201' && github.event.pull_request.user.login == 'martaxi-boss'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Verify the exact disposable ref
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            const target='feat/commercial-evidence-20261201', expected='9f6d074e5732748aa8a27eface15c05607da168b';
+            const ref=(await github.rest.repos.getBranch({owner,repo,branch:target})).data;
+            if(ref.protected || ref.commit.sha!==expected) throw Error('Target moved or protected');
+            const p=(await github.rest.pulls.get({owner,repo,pull_number:14})).data;
+            if(!p.merged || p.base.ref!=='main' || p.head.ref!==target || p.head.sha!==expected || p.head.repo?.full_name!==owner+'/'+repo || p.merge_commit_sha!== '1898e1b2612ea1a23cb4028ef6cf9eac40aa949d') throw Error('Merged PR evidence changed');
+            const c=(await github.rest.repos.compareCommitsWithBasehead({owner,repo,basehead:'main...'+p.merge_commit_sha})).data;
+            if(c.ahead_by!==0 || !['identical','behind'].includes(c.status)) throw Error('Merge not in main');
+            const open=await github.paginate(github.rest.pulls.list,{owner,repo,state:'open',per_page:100});
+            if(open.some(p=>(p.head.repo?.full_name===owner+'/'+repo && p.head.ref===target)||(p.base.repo?.full_name===owner+'/'+repo && p.base.ref===target))) throw Error('Open PR uses target');
+      - name: Retire exact branch with lease
+        run: git push --force-with-lease=refs/heads/feat/commercial-evidence-20261201:9f6d074e5732748aa8a27eface15c05607da168b origin :refs/heads/feat/commercial-evidence-20261201
+      - name: Verify deletion and close temporary PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            let gone=false;
+            try { await github.rest.git.getRef({owner,repo,ref:'heads/feat/commercial-evidence-20261201'}); } catch(e) { if(e.status!==404) throw e; gone=true; }
+            if(!gone) throw Error('Target still exists');
+            const pr=context.payload.pull_request;
+            const current=(await github.rest.pulls.get({owner,repo,pull_number:pr.number})).data;
+            if(current.head.sha!==pr.head.sha || current.head.ref!=='chore/retire-commercial-evidence-20261201' || current.merged) throw Error('Temporary PR changed');
+            await github.rest.pulls.update({owner,repo,pull_number:pr.number,state:'closed'});
+      - name: Retire this temporary branch
+        env:
+          EXACT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXACT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git push --force-with-lease=refs/heads/chore/retire-commercial-evidence-20261201:"$EXACT_HEAD" origin :refs/heads/chore/retire-commercial-evidence-20261201
