@@ -1,0 +1,51 @@
+name: Retire merged private-baseline branch
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  cleanup:
+    if: github.repository == 'martaxi-boss/Core-sites' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/retire-baseline-ref-20261201' && github.event.pull_request.user.login == 'martaxi-boss'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Validate exact merged branch and absence of open PR references
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            const branch='feat/private-baseline-intake-20261201', sha='0d792a3398a4eaf3b4755b69ddb2336b4dedea47', merged='4802c2758a015d9fda919a562e862dab9efe35cf';
+            const p=(await github.rest.pulls.get({owner,repo,pull_number:12})).data;
+            const ref=(await github.rest.git.getRef({owner,repo,ref:'heads/'+branch})).data;
+            const compare=(await github.rest.repos.compareCommitsWithBasehead({owner,repo,basehead:'main...'+merged})).data;
+            if (!p.merged || p.base.ref!=='main' || p.head.ref!==branch || p.head.sha!==sha || p.head.repo?.full_name!==owner+'/'+repo || p.merge_commit_sha!==merged || ref.object.sha!==sha || compare.ahead_by!==0 || !['behind','identical'].includes(compare.status)) throw Error('Ref not verified');
+            const open=await github.paginate(github.rest.pulls.list,{owner,repo,state:'open',per_page:100});
+            if(open.some(x=>(x.head.repo?.full_name===owner+'/'+repo && x.head.ref===branch)||(x.base.repo?.full_name===owner+'/'+repo && x.base.ref===branch))) throw Error('Open PR uses ref');
+      - name: Delete exact merged ref
+        run: git push --force-with-lease=refs/heads/feat/private-baseline-intake-20261201:0d792a3398a4eaf3b4755b69ddb2336b4dedea47 origin :refs/heads/feat/private-baseline-intake-20261201
+      - name: Verify and close temporary PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            let exists=true;
+            try { await github.rest.git.getRef({owner,repo,ref:'heads/feat/private-baseline-intake-20261201'}); } catch(e) { if(e.status!==404) throw e; exists=false; }
+            if(exists) throw Error('Merged ref remains');
+            const pr=context.payload.pull_request;
+            const current=(await github.rest.pulls.get({owner,repo,pull_number:pr.number})).data;
+            if(current.head.sha!==pr.head.sha || current.head.ref!=='chore/retire-baseline-ref-20261201') throw Error('Temporary PR changed');
+            await github.rest.pulls.update({owner,repo,pull_number:pr.number,state:'closed'});
+      - name: Retire temporary cleanup branch
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          git push --force-with-lease=refs/heads/chore/retire-baseline-ref-20261201:"$EXPECTED_HEAD" origin :refs/heads/chore/retire-baseline-ref-20261201
