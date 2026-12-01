@@ -97,8 +97,10 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
     pages = report.get("page_signals", [])
     by_url = {p["url"]: p for p in pages}
     ideas = list(report.get("growth_opportunities", []))
+    focus = site.get("focus_path_contains", ["/products/", "/categoria/"])
+    commercial_urls = {url for url in by_url if any(part in urlsplit(url).path for part in focus)}
     gsc = page_opportunities(
-        gsc_rows or [], set(by_url), early_stage=site.get("gsc_profile") == "early_site"
+        gsc_rows or [], commercial_urls, early_stage=site.get("gsc_profile") == "early_site"
     ) if gsc_rows is not None else []
     opportunity_by_page = {}
     for item in gsc:
@@ -106,8 +108,7 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
         # Search-demand evidence can reveal an opportunity on an otherwise rich page.
         # Without that data, the scanner must not invent missing buyer guides.
         url = item["page"]
-        focus = site.get("focus_path_contains", ["/products/", "/categoria/"])
-        if (url in by_url and any(p in urlsplit(url).path for p in focus)
+        if (url in commercial_urls
                 and not any(old.get("url") == url for old in ideas)):
             ideas.append({"url": url, "title": by_url[url].get("title", ""),
                           "incoming_links": by_url[url].get("incoming_links", 0)})
