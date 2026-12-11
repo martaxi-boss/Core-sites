@@ -17,12 +17,13 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.robotparser import RobotFileParser
+from growth_engine.robots import RobotsPolicy
 import xml.etree.ElementTree as ET
 
 from growth_engine.commercial import inspect_cards, issues as card_issues
+from growth_engine.profiles import MAX_PAGES, load_config, preferred_order
 
-AGENT = "SEO-Growth-Core/1.0 (read-only sitemap audit; repository martaxi-boss/Core-sites)"
+AGENT = "SEO-Growth-Core/1.0 (read-only sitemap audit)"
 MAX_BYTES = 2_000_000
 TIMEOUT = 12
 SEVERITY = {"critical": 0, "important": 1, "opportunity": 2}
@@ -187,13 +188,12 @@ class PageParser(HTMLParser):
         return len(re.findall(r"\w+", " ".join(self.text), re.UNICODE))
 
 
-def robot_policy(home: str, host: str) -> tuple[RobotFileParser | None, str | None]:
+def robot_policy(home: str, host: str) -> tuple[RobotsPolicy | None, str | None]:
     try:
         code, final, raw, _, _ = get(home.rstrip("/") + "/robots.txt")
         if code != 200 or safe_url(final, host) is None:
             return None, "robots.txt unavailable"
-        parser = RobotFileParser()
-        parser.parse(raw.decode("utf-8", errors="replace").splitlines())
+        parser = RobotsPolicy(raw.decode("utf-8", errors="replace"))
         return parser, None
     except (HTTPError, URLError, TimeoutError, ValueError):
         return None, "robots.txt unavailable; crawl safety cannot be confirmed"
@@ -210,7 +210,7 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
     sitemap = site["sitemap"]
     if safe_url(sitemap, host) != sitemap:
         raise ValueError("Sitemap must use the site HTTPS host")
-    max_pages = min(200, page_cap_override or int(site.get("max_pages", 180)))
+    max_pages = min(MAX_PAGES, page_cap_override or int(site.get("max_pages", 180)))
     pages = list_sitemap(sitemap, host)
     robots, robots_warning = robot_policy(home, host)
     records = []
@@ -219,6 +219,9 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
     if robots_warning:
         add(findings, "important", home, robots_warning, "Inspect public robots.txt before relying on this scan")
     for url in pages[:max_pages]:
+        if any(urlsplit(url).path.startswith(p) for p in site.get("excluded_path_prefixes", [])):
+            add(findings, "critical", url, "Excluded route in public sitemap", "Remove unintended private or commercial redirect route")
+            continue
         if robots is None:
             # No unrestricted crawler behavior if robots policy cannot be checked.
             continue
@@ -251,8 +254,8 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
                 "outbound_internal": sorted({s for href in parser.links if
                     (s := safe_url(href, host, url)) is not None}),
             }
-            if name == "lowcost-europa":
-                metrics = inspect_cards(decoded, url)
+            if site.get("commercial_cards"):
+                metrics = inspect_cards(decoded, url, site["commercial_cards"])
                 if metrics is not None:
                     rec["commercial_cards"] = metrics
                     for level, problem, action in card_issues(metrics):
@@ -311,12 +314,8 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
         r for r in commercial if r["words"] < 350
         or (full_link_sample and inbound[r["url"]] == 0)
     ]
-    # When demand data is unavailable, prefer Portuguese versions before ES.
-    def pilot_priority(record):
-        path = urlsplit(record["url"]).path
-        locale = 0 if path.startswith("/pt/") else (2 if path.startswith("/es/") else 1)
-        return (locale, inbound[record["url"]], record["words"], record["url"])
-    needs_review.sort(key=pilot_priority)
+    needs_review.sort(key=lambda r: (preferred_order(r["url"], site),
+                                    inbound[r["url"]], r["words"], r["url"]))
     ideas = [
         {"url": r["url"], "title": r["title"], "incoming_links": inbound[r["url"]],
          "suggestion": "Review thin visible content or missing internal links before proposing a new guide",
@@ -367,14 +366,14 @@ def markdown(report: dict) -> str:
     if not report["growth_opportunities"]:
         out.append("No obvious thin-content/internal-link gaps among sampled commercial pages. Demand evidence from Search Console is still needed; do not invent extra guides.")
     cards = [p for p in report.get("page_signals", []) if "commercial_cards" in p]
-    if report["site"] == "lowcost-europa":
+    if cards:
         out.extend(["", "## Commercial buying-path readiness", "",
                     "Observed HTML only; no affiliate routes or image URLs requested. "
-                    "PT and ES versions are separate observations, not additional products."])
+                    "Localized pages are separate observations, not additional products."])
         for page in cards:
             m = page["commercial_cards"]
             out.append(f"- [{page['url']}]({page['url']}): {m['cards']} cards; "
-                       f"{m['price_cards']} observed EUR prices, {m['image_cards']} image references, "
+                       f"{m['price_cards']} observed configured-currency prices, {m['image_cards']} image references, "
                        f"{m['affiliate_cta_cards']} sponsored purchase links; "
                        f"{m['old_price_notices']} visible old-price notices.")
         if not cards:
@@ -395,15 +394,15 @@ def main() -> int:
     parser.add_argument("--max-pages", type=int, default=None)
     parser.add_argument("--pause", type=float, default=0.15)
     args = parser.parse_args()
-    if args.max_pages is not None and not 1 <= args.max_pages <= 200:
-        parser.error("--max-pages must be in 1..200")
+    if args.max_pages is not None and not 1 <= args.max_pages <= MAX_PAGES:
+        parser.error(f"--max-pages must be in 1..{MAX_PAGES}")
     if not 0 <= args.pause <= 5:
         parser.error("--pause must be in 0..5")
-    sites = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    sites = load_config(args.config)
     output_dir = Path(args.out)
     output_dir.mkdir(parents=True, exist_ok=True)
     failures = 0
-    for site in sites["sites"]:
+    for site in sites:
         name = site["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
             raise ValueError("Invalid site id: use only lowercase letters, numbers and hyphens")

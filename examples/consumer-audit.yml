@@ -1,0 +1,46 @@
+# Copy into the consuming repository's .github/workflows/ directory.
+# Set SEO_CORE_REPOSITORY and SEO_CORE_SHA to an approved core repository and exact commit.
+# Keep the real site configuration in the consuming repository.
+name: Site SEO audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ vars.SEO_CORE_REPOSITORY }}
+          ref: ${{ vars.SEO_CORE_SHA }}
+          path: .seo-core
+          persist-credentials: false
+          # For a private core, supply a read-only token authorized for that repository.
+          token: ${{ secrets.SEO_CORE_READ_TOKEN || github.token }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify approved source and run read-only audit
+        env:
+          CORE_SHA: ${{ vars.SEO_CORE_SHA }}
+          PYTHONPATH: ${{ github.workspace }}/.seo-core
+        run: |
+          set -euo pipefail
+          [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C .seo-core rev-parse HEAD)" = "$CORE_SHA"
+          python -m unittest discover -s .seo-core/tests -p 'test_*.py'
+          python .seo-core/seo_growth_core.py --config seo-site.json --out reports
+          python -m growth_engine.seo_readiness --config seo-site.json --audit-dir reports --out reports
+          python -m growth_engine.cli --config seo-site.json --audit-dir reports --out reports
+          python -m growth_engine.live_seo_qa --config seo-site.json --out reports
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: site-public-seo-audit
+          path: reports/
+          retention-days: 14

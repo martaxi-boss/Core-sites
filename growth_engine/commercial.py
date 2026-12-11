@@ -1,4 +1,4 @@
-"""Read-only checks of actual Low Cost offer cards, without opening /go/."""
+"""Optional standardized commercial markup audit; never opens purchase links."""
 from __future__ import annotations
 
 import math
@@ -9,8 +9,9 @@ from urllib.parse import urlsplit
 
 
 class CommercialCards(HTMLParser):
-    def __init__(self):
+    def __init__(self, policy):
         super().__init__(convert_charrefs=True)
+        self.policy = policy
         self.cards = []
         self.depth = 0
         self.card = None
@@ -31,7 +32,7 @@ class CommercialCards(HTMLParser):
                 self.depth = 1
                 try:
                     price = float(a.get("data-price") or "")
-                    priced = math.isfinite(price) and price > 0 and a.get("data-currency") == "EUR"
+                    priced = math.isfinite(price) and price > 0 and a.get("data-currency") == self.policy["currency"]
                 except (ValueError, TypeError):
                     priced = False
                 self.card = {"id": a.get("data-offer-id") or "", "price": priced,
@@ -51,7 +52,7 @@ class CommercialCards(HTMLParser):
             rel = set((a.get("rel") or "").casefold().split())
             pk = self.card["id"]
             self.card["cta"] |= bool(re.fullmatch(r"[1-9][0-9]*", pk)
-                                     and href == "/go/" + pk + "/"
+                                     and href == self.policy["purchase_path_template"].format(id=pk)
                                      and {"sponsored", "nofollow"} <= rel)
         if "fact-freshness-warning" in classes:
             self.card["old_price_notice"] = True
@@ -63,10 +64,10 @@ class CommercialCards(HTMLParser):
                 self.card = None
 
 
-def inspect_cards(html: str, url: str) -> dict | None:
-    if not re.fullmatch(r"/(?:pt|es)/products/[a-z0-9-]+/", urlsplit(url).path):
+def inspect_cards(html: str, url: str, policy: dict | None = None) -> dict | None:
+    if not policy or not any(urlsplit(url).path.startswith(p) for p in policy["path_prefixes"]):
         return None
-    parser = CommercialCards()
+    parser = CommercialCards(policy)
     parser.feed(html)
     if not parser.catalog:
         return None
@@ -92,7 +93,7 @@ def issues(metrics: dict) -> list[tuple[str, str, str]]:
                          "Verify whether the category should still be indexed; preserve valid permanent URLs"))
     if n > 0:
         for key, level, label, action in (
-            ("price_cards", "opportunity", "cards missing an observed EUR price",
+            ("price_cards", "opportunity", "cards missing an observed configured-currency price",
              "Review the existing factual price source; never invent or refresh prices automatically"),
             ("image_cards", "opportunity", "cards missing a usable HTTPS image with alt",
              "Review the owner-selected card image and factual alt text"),

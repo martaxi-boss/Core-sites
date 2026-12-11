@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from .gsc import GscRow, page_opportunities
+from .profiles import locale_for, preferred_order
 
 LEVELS = {"critical": "P0", "important": "P1", "opportunity": "P2"}
 SORT = {"P0": 0, "P1": 1, "P2": 2}
@@ -19,28 +20,28 @@ def _safe_title(value: str) -> str:
     return " ".join(str(value).split())[:120]
 
 
-def _tokenize(title: str) -> set[str]:
+def _tokenize(title: str, site: dict) -> set[str]:
     ignored = {"para", "sobre", "como", "a", "o", "de", "da", "do", "em", "com",
-               "e", "por", "uma", "um", "site", "lowcost", "europa", "sevelora", "produtos"}
+               "e", "por", "uma", "um", "site", "produtos"} | set(site.get("ignored_title_terms", []))
     return {token.casefold().strip(",.;:?!") for token in title.split()
             if len(token) >= 4 and token.casefold().strip(",.;:?!") not in ignored}
 
 
-def suggest_internal_source(target: dict, pages: list[dict]) -> dict | None:
+def suggest_internal_source(target: dict, pages: list[dict], site: dict | None = None) -> dict | None:
     """Pick an already-scanned, related page lacking a link to target.
 
     Only suggestions. We never mutate content or add links automatically.
     """
+    site = site or {}
     target_url = target["url"]
-    target_title = _tokenize(target.get("title", ""))
+    target_title = _tokenize(target.get("title", ""), site)
     target_path = urlsplit(target_url).path
-    def editorial_path(value: str) -> tuple[str, ...]:
-        segments = [x for x in urlsplit(value).path.split("/") if x]
-        if segments and segments[0] in ("pt", "es"):
-            segments = segments[1:]
-        return tuple(segments)
+    def editorial_path(value: str) -> str:
+        path = urlsplit(value).path
+        prefix = locale_for(value, site)
+        return "/" + path[len(prefix):] if prefix else path
     normalized_target = editorial_path(target_url)
-    locale = "/es/" if target_path.startswith("/es/") else "/pt/" if target_path.startswith("/pt/") else None
+    locale = locale_for(target_url, site)
     possibilities = []
     for p in pages:
         if (p["url"] == target_url or target_url in p.get("outbound_internal", [])
@@ -48,10 +49,10 @@ def suggest_internal_source(target: dict, pages: list[dict]) -> dict | None:
             # Never recommend linking alternate-locale or legacy paths of the same page.
             continue
         source_path = urlsplit(p["url"]).path
-        if locale and source_path.startswith(("/pt/", "/es/")) and not source_path.startswith(locale):
+        if locale and locale_for(p["url"], site) not in (None, locale):
             continue
-        shared = len(target_title.intersection(_tokenize(p.get("title", ""))))
-        if source_path in ("/", "/pt/", "/es/"):
+        shared = len(target_title.intersection(_tokenize(p.get("title", ""), site)))
+        if source_path == "/" or source_path in site.get("locale_prefixes", {}):
             shared += 1
         if shared >= 1:
             possibilities.append((shared, p["url"], p))
@@ -97,7 +98,7 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
     pages = report.get("page_signals", [])
     by_url = {p["url"]: p for p in pages}
     ideas = list(report.get("growth_opportunities", []))
-    focus = site.get("focus_path_contains", ["/products/", "/categoria/"])
+    focus = site.get("focus_path_contains", [])
     commercial_urls = {url for url in by_url if any(part in urlsplit(url).path for part in focus)}
     gsc = page_opportunities(
         gsc_rows or [], commercial_urls, early_stage=site.get("gsc_profile") == "early_site"
@@ -115,9 +116,8 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
     def order(item):
         g = opportunity_by_page.get(item["url"])
         path = urlsplit(item["url"]).path
-        # Avoid generating thin product text; prefer category pages and PT market.
-        category_first = 0 if site.get("id") == "sevelora" and path.startswith("/categoria/") else 1
-        locale = 0 if path.startswith("/pt/") else (2 if path.startswith("/es/") else 1)
+        category_first = 0 if any(path.startswith(p) for p in site.get("category_path_prefixes", [])) else 1
+        locale = preferred_order(item["url"], site)
         return (0 if g and g["signal"] == "established" else (1 if g else 2),
                 -(g["impressions"] if g else 0),
                 category_first, locale, item.get("incoming_links", 0), item["url"])
@@ -128,31 +128,15 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
             continue
         g = opportunity_by_page.get(page["url"])
         title = _safe_title(page.get("title", "")) or "Página a melhorar"
-        link = suggest_internal_source(page, pages)
-        target = site.get("id", "")
-        if target == "lowcost-europa":
-            sections = [
-                "Diferenças entre tecnologias e critérios objetivos de seleção",
-                "Quem pode beneficiar de cada tipo de equipamento e respetivas limitações",
-                "O que confirmar na ficha técnica, garantia e assistência do vendedor",
-                "Perguntas frequentes factuais e links internos relevantes",
-            ]
-        elif target == "sevelora":
-            sections = [
-                "Critérios de escolha: materiais, dimensões, compatibilidade e manutenção",
-                "Privacidade, higiene e cuidados adequados à categoria",
-                "Diferenças práticas entre tipos de produtos disponíveis",
-                "Perguntas frequentes e ligações para categorias relacionadas",
-            ]
-        else:
-            sections = [
-                "Dúvidas reais do comprador sobre esta categoria",
-                "Comparação factual das opções e respetivas limitações",
-                "Perguntas frequentes e navegação interna relevante",
-            ]
+        link = suggest_internal_source(page, pages, site)
+        sections = site.get("editorial_sections") or [
+            "Dúvidas reais do comprador sobre esta categoria",
+            "Comparação factual das opções e respetivas limitações",
+            "Perguntas frequentes e navegação interna relevante",
+        ]
         chosen.append({
             "url": page["url"], "working_title": title,
-            "intent": "Ajudar um comprador português a escolher, sem repetir informação genérica do fornecedor.",
+            "intent": "Ajudar o comprador a escolher, sem repetir informação genérica do fornecedor.",
             "why": (f"Pesquisa observada: {g['impressions']} impressões, "
                     f"{g['clicks']} cliques, posição média {g['position']} (linha GSC). "
                     + g["reason"]
@@ -175,13 +159,15 @@ def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = 
 
 def commercial_price_queue(report: dict, site: dict, limit: int = 2) -> list[dict]:
     """Bounded owner review of visible old-price notices, not an automatic refresh."""
-    if site.get("id") != "lowcost-europa":
+    policy = site.get("commercial_cards", {})
+    prefixes = policy.get("price_review_path_prefixes", [])
+    if not prefixes:
         return []
     if report.get("partial_scan", True):
         return []
     pages = []
     for page in report.get("page_signals", []):
-        if not urlsplit(page["url"]).path.startswith("/pt/products/"):
+        if not any(urlsplit(page["url"]).path.startswith(p) for p in prefixes):
             continue
         cards = page.get("commercial_cards", {})
         count = cards.get("old_price_notices", 0)
@@ -190,12 +176,12 @@ def commercial_price_queue(report: dict, site: dict, limit: int = 2) -> list[dic
             pages.append((count, total, page["url"]))
     return [{
         "priority": "P2", "kind": "commercial", "url": url,
-        "problem": f"{count}/{total} cartões apresentam aviso de preço observado há mais de sete dias",
+        "problem": f"{count}/{total} cartões apresentam aviso de antiguidade do preço observado",
         "recommended_action": (
             "Rever primeiro as ofertas com aviso na fonte autorizada; "
             "preservar URLs manuais e não atualizar preços automaticamente"
         ),
-        "evidence": "public PT card markup, not proof of inaccurate price or demand",
+        "evidence": "public card markup, not proof of inaccurate price or demand",
         "automatic_fix": False,
     } for count, total, url in sorted(pages, key=lambda x: (-x[0], x[2]))[:max(0, limit)]]
 

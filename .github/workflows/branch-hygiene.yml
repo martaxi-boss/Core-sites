@@ -1,0 +1,38 @@
+name: Integrated branch hygiene
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: core-branch-hygiene
+  cancel-in-progress: false
+jobs:
+  retire-merged:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - name: Retire only merged and unchanged same-repository work branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&per_page=100" --jq '.[] | select(.merged_at != null) | [.head.repo.full_name, .head.ref, .head.sha] | @tsv' > "$RUNNER_TEMP/merged.tsv"
+          git fetch origin main
+          while IFS=$'\t' read -r repo branch sha; do
+            test "$repo" = "$GITHUB_REPOSITORY" || continue
+            case "$branch" in fix/*|feat/*|chore/*|refactor/*) ;; *) continue ;; esac
+            git check-ref-format "refs/heads/$branch" || continue
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            actual=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+            test "$actual" = "$sha" || continue
+            git merge-base --is-ancestor "$sha" origin/main || continue
+            git push --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch"
+            echo "RETIRED_MERGED_BRANCH=$branch"
+          done < "$RUNNER_TEMP/merged.tsv"
+          echo CORE_BRANCH_HYGIENE=PASS

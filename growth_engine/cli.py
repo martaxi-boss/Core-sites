@@ -13,6 +13,7 @@ from .page_metrics import review_pages
 from zipfile import BadZipFile
 from .planner import markdown, plan
 from .privacy import redact_report
+from .profiles import load_config
 
 
 def private_directory(path: str, public_out: Path) -> Path:
@@ -72,7 +73,7 @@ def main() -> int:
             p.error(str(exc))
         if Path(args.gsc_dir).resolve() == Path(args.previous_gsc_dir).resolve():
             p.error("Current and previous exports must be in separate directories")
-    sites = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    sites = {"sites": load_config(args.config, require_sitemap=False)}
     if args.page_export and len(sites["sites"]) != 1:
         p.error("Ordinary page export requires single-site configuration")
     baseline = None
@@ -124,7 +125,7 @@ def main() -> int:
             sample = {page["url"] for page in audit.get("page_signals", [])}
             review = {
                 "plan": growth,
-                "possible_query_overlaps": query_overlaps(rows, sample) if rows is not None else None,
+                "possible_query_overlaps": query_overlaps(rows, sample, site=site) if rows is not None else None,
                 "period_comparison": {"status": "not_requested"},
             }
             if baseline is not None:

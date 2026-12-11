@@ -10,12 +10,12 @@ import seo_growth_core as core
 class SeoGrowthCoreTests(unittest.TestCase):
     def test_enforces_canonical_host_and_protocol(self):
         self.assertEqual(
-            core.safe_url("/pt/", "www.lowcost-europa.eu", "https://www.lowcost-europa.eu/"),
-            "https://www.lowcost-europa.eu/pt/",
+            core.safe_url("/pt/", "www.example.invalid", "https://www.example.invalid/"),
+            "https://www.example.invalid/pt/",
         )
-        self.assertIsNone(core.safe_url("https://other.example/pt/", "www.lowcost-europa.eu"))
-        self.assertIsNone(core.safe_url("http://www.lowcost-europa.eu/", "www.lowcost-europa.eu"))
-        self.assertIsNone(core.safe_url("https://www.lowcost-europa.eu:8080/", "www.lowcost-europa.eu"))
+        self.assertIsNone(core.safe_url("https://other.example/pt/", "www.example.invalid"))
+        self.assertIsNone(core.safe_url("http://www.example.invalid/", "www.example.invalid"))
+        self.assertIsNone(core.safe_url("https://www.example.invalid:8080/", "www.example.invalid"))
 
     def test_prevents_cross_host_redirects(self):
         from email.message import Message
@@ -28,18 +28,18 @@ class SeoGrowthCoreTests(unittest.TestCase):
             redirect.redirect_request(req, None, 302, "Found", Message(), "http://127.0.0.1/internal")
 
     def test_parses_sitemaps(self):
-        xml = b'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://sevelora.eu/</loc></url></urlset>'
+        xml = b'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://shop.example.invalid/</loc></url></urlset>'
         kind, urls = core.xml_locs(xml)
         self.assertEqual(kind, "urlset")
-        self.assertEqual(urls, ["https://sevelora.eu/"])
+        self.assertEqual(urls, ["https://shop.example.invalid/"])
 
     def test_extracts_content_and_outgoing_links(self):
         p = core.PageParser()
-        p.feed('<html><head><title>Guia HIFU</title><meta name="description" content="Guia de compra">'
-               '<link rel="canonical" href="https://sevelora.eu/guia"></head>'
+        p.feed('<html><head><title>Guia Equipment</title><meta name="description" content="Guia de compra">'
+               '<link rel="canonical" href="https://shop.example.invalid/guia"></head>'
                '<body><h1>Como escolher</h1><img src="/a.jpg"><a href="/produtos">Produtos</a>'
                '<script type="application/ld+json">{"@type":"Article"}</script></body></html>')
-        self.assertEqual(p.title, "Guia HIFU")
+        self.assertEqual(p.title, "Guia Equipment")
         self.assertEqual(p.h1, ["Como escolher"])
         self.assertEqual(p.description, "Guia de compra")
         self.assertEqual(p.missing_image_alt, 1)
@@ -50,18 +50,18 @@ class SeoGrowthCoreTests(unittest.TestCase):
     def test_core_suggests_buyer_content_without_creating_visits(self):
         site = {
             "id": "example", "home": "https://example.com", "sitemap": "https://example.com/sitemap.xml",
-            "max_pages": 20, "focus_path_contains": ["/categoria/"],
+            "max_pages": 20, "focus_path_contains": ["/category/"],
         }
         home = ("<html><title>Inicio</title><meta name='description' content='A loja'>"
                 "<link rel='canonical' href='https://example.com/'><h1>Inicio</h1>"
-                "<a href='/categoria/teste'>Ver</a></html>").encode()
+                "<a href='/category/teste'>Ver</a></html>").encode()
         category = ("<html><title>Teste</title><meta name='description' content='Descricao'>"
-                    "<link rel='canonical' href='https://example.com/categoria/teste'>"
+                    "<link rel='canonical' href='https://example.com/category/teste'>"
                     "<h1>Teste</h1><p>Descricao</p></html>").encode()
         def stub_get(url):
             if url == "https://example.com/":
                 return 200, url, home, "text/html", ""
-            if url == "https://example.com/categoria/teste":
+            if url == "https://example.com/category/teste":
                 return 200, url, category, "text/html", ""
             raise AssertionError(url)
 
@@ -69,7 +69,7 @@ class SeoGrowthCoreTests(unittest.TestCase):
             def can_fetch(self, user_agent, url):
                 return True
 
-        with patch.object(core, "list_sitemap", return_value=["https://example.com/", "https://example.com/categoria/teste"]), \
+        with patch.object(core, "list_sitemap", return_value=["https://example.com/", "https://example.com/category/teste"]), \
              patch.object(core, "robot_policy", return_value=(AllowRobots(), None)), \
              patch.object(core, "get", side_effect=stub_get):
             report = core.audit(site, pause=0)
@@ -80,19 +80,19 @@ class SeoGrowthCoreTests(unittest.TestCase):
 
 
     def test_rich_commercial_pages_are_not_flagged_for_more_guides(self):
-        site = {"id": "lowcost-europa", "home": "https://example.com",
+        site = {"id": "example-site", "home": "https://example.com",
                 "sitemap": "https://example.com/sitemap.xml",
                 "max_pages": 10, "focus_path_contains": ["/products/"]}
-        urls = ["https://example.com/", "https://example.com/products/hifu/",
-                "https://example.com/pt/products/hifu/"]
+        urls = ["https://example.com/", "https://example.com/products/alpha/",
+                "https://example.com/pt/products/alpha/"]
         class Robots:
             def can_fetch(self, user_agent, url):
                 return True
         def html_for(url):
             links = "".join(f'<a href="{p}">Produto</a>' for p in urls[1:])
-            return (f'<html><title>HIFU profissional</title>'
-                    f'<meta name="description" content="Como escolher produtos HIFU">'
-                    f'<link rel="canonical" href="{url}"><h1>HIFU profissional</h1>'
+            return (f'<html><title>Equipment profissional</title>'
+                    f'<meta name="description" content="Como escolher produtos Equipment">'
+                    f'<link rel="canonical" href="{url}"><h1>Equipment profissional</h1>'
                     f'<main>{links}<h2>Critérios de escolha</h2>'
                     + " comparar equipamentos " * 420 + "</main></html>").encode()
         with patch.object(core, "list_sitemap", return_value=urls), \
@@ -105,11 +105,11 @@ class SeoGrowthCoreTests(unittest.TestCase):
         self.assertEqual(report["growth_opportunities"], [])
 
     def test_blocked_sitemap_page_marks_scan_partial(self):
-        site = {"id": "lowcost-europa", "home": "https://example.com",
+        site = {"id": "example-site", "home": "https://example.com",
                 "sitemap": "https://example.com/sitemap.xml",
                 "max_pages": 10, "focus_path_contains": ["/products/"]}
         urls = ["https://example.com/", "https://example.com/pt/",
-                "https://example.com/products/hifu/"]
+                "https://example.com/products/alpha/"]
         class Robots:
             def can_fetch(self, agent, url):
                 return "/products/" not in url
@@ -126,7 +126,7 @@ class SeoGrowthCoreTests(unittest.TestCase):
 
 
     def test_x_robots_tag_header_noindex_is_critical(self):
-        site = {"id": "lowcost-europa", "home": "https://example.com",
+        site = {"id": "example-site", "home": "https://example.com",
                 "sitemap": "https://example.com/sitemap.xml",
                 "max_pages": 3, "focus_path_contains": ["/products/"]}
         html = ('<html><title>Guia</title><meta name="description" content="Guia">'
@@ -146,7 +146,7 @@ class SeoGrowthCoreTests(unittest.TestCase):
 
 
     def test_robots_googlebot_blocked_even_when_own_agent_allowed(self):
-        site = {"id": "lowcost-europa", "home": "https://example.com",
+        site = {"id": "example-site", "home": "https://example.com",
                 "sitemap": "https://example.com/sitemap.xml",
                 "max_pages": 3, "focus_path_contains": ["/products/"]}
         html = ('<html><title>Guia</title><meta name="description" content="Guia">'
