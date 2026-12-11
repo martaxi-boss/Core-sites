@@ -9,6 +9,7 @@
 - Separar falhas de infraestrutura de testes, aplicações e fornecedores externos. Uma imagem só está concluída quando a transferência e renderização estão completas; dimensões ou placeholders não bastam.
 - Medir Lighthouse em laboratório sem confundir a pontuação com Core Web Vitals de campo, indexação ou ranking.
 - Comparar janelas temporais iguais, distinguir ausência de evidência de zero e respeitar os limites de retenção e mudança de hora. A rota de idioma não identifica o país do visitante.
+- Após uma mudança de catálogo ou rotas, comparar exemplos datados de não indexação com o sitemap atual sem confundir a contagem histórica do Search Console com páginas atuais. Exemplos são amostras incompletas; uma URL ausente pode ser antiga, redirecionada ou retirada legitimamente. A inspeção individual e o novo rastreamento do motor de busca têm tempos próprios.
 - Separar tráfego de pesquisa, encaminhamentos comerciais, vendas e comissões verificadas. Não atribuir conversões sem dados suficientes.
 - Uma atualização do motor deve ser testada com perfis fictícios distintos, versionada e adotada pelo consumidor somente após validação. Nunca copiar configurações ou credenciais de um consumidor para outro.
 
