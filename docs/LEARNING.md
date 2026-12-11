@@ -2,6 +2,8 @@
 
 - A origem HTTPS sem caminho e a mesma origem com `/` identificam a mesma página inicial. Normalizar só essa equivalência nos sitemaps e na QA; não ocultar duplicados, URLs inseguras, consultas, fragmentos ou diferenças de caminhos internos.
 
+- Distinguir um atributo ALT ausente de um ALT explicitamente vazio; este último pode ser correto em imagens decorativas ou redundantes e exige revisão semântica quando necessário. Não inventar descrições nem tratar toda imagem decorativa como erro.
+- Um sitemap não representa necessariamente toda a rede de ligações: a paginação HTML pode ligar páginas mais profundas. Rastrear opcionalmente apenas rotas públicas expressamente autorizadas, com limite e regras robots; não confundir filtros/consultas com a página base nem afirmar cobertura quando o limite ou a recolha falham.
 - Um sitemap pode ter aliases equivalentes. Validar o XML anunciado, a igualdade do conjunto de URLs, duplicados, redirects e disponibilidade de cada endpoint configurado; TXT não é obrigatório em todos os sites.
 - O ficheiro robots deve ser avaliado pela regra aplicável mais específica. Uma verificação parcial não é uma aprovação integral.
 - Separar falhas de infraestrutura de testes, aplicações e fornecedores externos. Uma imagem só está concluída quando a transferência e renderização estão completas; dimensões ou placeholders não bastam.
