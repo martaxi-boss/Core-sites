@@ -1,122 +1,35 @@
-name: SEO Growth Core - Low Cost Europa pilot
-
+name: Universal Core CI
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: '21 7 * * *'
   push:
     branches: [main]
-    paths:
-      - 'sites.json'
-      - '.github/workflows/seo-growth-core.yml'
-      - 'growth_engine/**'
-      - 'seo_growth_core.py'
-      - 'tests/**'
   pull_request:
     branches: [main]
-    paths:
-      - 'seo_growth_core.py'
-      - 'sites.json'
-      - 'tests/**'
-      - 'growth_engine/**'
-      - 'docs/ROADMAP.md'
-      - '.github/workflows/seo-growth-core.yml'
-
+  workflow_dispatch:
+  schedule:
+    - cron: '21 7 * * 1'
 permissions:
   contents: read
-  issues: write
-
 concurrency:
-  group: seo-growth-core-controlled
-  cancel-in-progress: false
-
+  group: universal-core-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  seo-growth:
+  offline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5, Node 24
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6, Node 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Run offline unit tests before any network request
+      - name: Run independent synthetic regression tests
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         run: python -m unittest discover -s tests -p 'test_*.py' -v
-      - name: Live read-only smoke scan on PR
-        if: github.event_name == 'pull_request'
+      - name: Verify the external configuration contract and clean tree
         run: |
-          python seo_growth_core.py \
-            --config sites.json \
-            --out reports \
-            --max-pages 25 \
-            --pause 0.25
-      - name: Scan Low Cost Europa canonical pages only
-        if: github.event_name != 'pull_request'
-        run: |
-          python seo_growth_core.py \
-            --config sites.json \
-            --out reports \
-            --pause 0.15
-      - name: Verify public XML-TXT sitemap parity, robots and Googlebot
-        id: readiness
-        continue-on-error: true
-        run: |
-          python -m growth_engine.seo_readiness \
-            --config sites.json \
-            --audit-dir reports \
-            --out reports
-      - name: Generate bounded commercial briefs and prioritized actions
-        run: |
-          python -m growth_engine.cli --config sites.json --audit-dir reports --out reports
-      - name: Extended LIVE indexability and hreflang audit - pilot PR only
-        if: github.event_name == 'pull_request'
-        run: |
-          python -m growth_engine.live_seo_qa \
-            --config sites.json \
-            --out reports
-      - name: Archive read-only reports
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6, Node 24
-        with:
-          name: seo-growth-core-public-audits
-          path: reports/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Update one actionable issue per site without duplicate issues
-        if: success() && github.event_name != 'pull_request'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8, Node 24
-        with:
-          script: |
-            const fs = require('fs');
-            const config = JSON.parse(fs.readFileSync('sites.json','utf8'));
-            const {owner,repo} = context.repo;
-            const open = await github.paginate(github.rest.issues.listForRepo, {
-              owner, repo, state: 'open', per_page: 100
-            });
-            for (const site of config.sites) {
-              const filename = 'reports/' + site.id + '.md';
-              if (!fs.existsSync(filename)) {
-                core.warning('Report unavailable: ' + site.id);
-                continue;
-              }
-              const title = 'SEO Growth Core - ' + site.id + ' (backlog)';
-              const growthFile = 'reports/' + site.id + '.growth.md';
-              const readinessFile = 'reports/' + site.id + '.readiness.md';
-              const audit = fs.readFileSync(filename,'utf8');
-              const insights = fs.existsSync(growthFile) ? fs.readFileSync(growthFile,'utf8') : '';
-              const readiness = fs.existsSync(readinessFile) ? fs.readFileSync(readinessFile,'utf8') : '';
-              const body = (audit + (readiness ? '\n\n---\n\n' + readiness : '')
-                + (insights ? '\n\n---\n\n' + insights : '')).slice(0,60000);
-              const current = open.find(issue => !issue.pull_request && issue.title === title);
-              if (current) {
-                await github.rest.issues.update({owner,repo,issue_number:current.number,body});
-              } else {
-                await github.rest.issues.create({owner,repo,title,body});
-              }
-            }
-      - name: Report verified sitemap errors as failed run
-        if: steps.readiness.outcome == 'failure'
-        run: |
-          echo "::error::Live XML/TXT/robots public SEO readiness failed - inspect audit artifact and issue."
-          exit 1
+          python -c "from growth_engine.profiles import load_config; assert len(load_config('examples/site-config.example.json')) == 2"
+          test ! -e sites.json
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          echo UNIVERSAL_CORE_HYGIENE=PASS

@@ -1,0 +1,11 @@
+# Aprendizagens universais
+
+- Um sitemap pode ter aliases equivalentes. Validar o XML anunciado, a igualdade do conjunto de URLs, duplicados, redirects e disponibilidade de cada endpoint configurado; TXT não é obrigatório em todos os sites.
+- O ficheiro robots deve ser avaliado pela regra aplicável mais específica. Uma verificação parcial não é uma aprovação integral.
+- Separar falhas de infraestrutura de testes, aplicações e fornecedores externos. Uma imagem só está concluída quando a transferência e renderização estão completas; dimensões ou placeholders não bastam.
+- Medir Lighthouse em laboratório sem confundir a pontuação com Core Web Vitals de campo, indexação ou ranking.
+- Comparar janelas temporais iguais, distinguir ausência de evidência de zero e respeitar os limites de retenção e mudança de hora. A rota de idioma não identifica o país do visitante.
+- Separar tráfego de pesquisa, encaminhamentos comerciais, vendas e comissões verificadas. Não atribuir conversões sem dados suficientes.
+- Uma atualização do motor deve ser testada com perfis fictícios distintos, versionada e adotada pelo consumidor somente após validação. Nunca copiar configurações ou credenciais de um consumidor para outro.
+
+Registos operacionais específicos foram retirados da árvore ativa. O histórico Git permanece disponível para recuperação autorizada.

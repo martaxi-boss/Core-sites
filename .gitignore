@@ -1,9 +1,12 @@
-# Local SEO audit outputs and private Search Console exports
+# Local audit outputs and private inputs
 reports/
+.seo-core/
 gsc-private/
 private/
 *.gsc.csv
 *.private.json
+sites.json
+seo-site.json
 __pycache__/
 *.py[cod]
 .venv/

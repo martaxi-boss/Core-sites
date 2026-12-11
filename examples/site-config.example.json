@@ -1,0 +1,83 @@
+{
+  "sites": [
+    {
+      "id": "example-shop",
+      "home": "https://shop.example.invalid",
+      "sitemap": "https://shop.example.invalid/map.xml",
+      "max_pages": 350,
+      "focus_path_contains": [
+        "/catalog/"
+      ],
+      "category_path_prefixes": [
+        "/catalog/"
+      ],
+      "preferred_path_prefixes": [
+        "/en/",
+        "/fr/"
+      ],
+      "locale_prefixes": {
+        "/en/": "en",
+        "/fr/": "fr"
+      },
+      "excluded_path_prefixes": [
+        "/private/",
+        "/purchase/"
+      ],
+      "gsc_profile": "early_site",
+      "sitemap_readiness": {
+        "text_sitemap": "https://shop.example.invalid/map.txt",
+        "xml_aliases": [
+          "https://shop.example.invalid/map-search.xml"
+        ],
+        "advertised_xml": "https://shop.example.invalid/map-search.xml"
+      },
+      "commercial_cards": {
+        "path_prefixes": [
+          "/en/catalog/",
+          "/fr/catalog/"
+        ],
+        "currency": "USD",
+        "purchase_path_template": "/purchase/{id}/",
+        "price_review_path_prefixes": [
+          "/en/catalog/"
+        ]
+      },
+      "editorial_sections": [
+        "Selection criteria",
+        "Product specifications and seller conditions"
+      ],
+      "live_qa": {
+        "robots_exclusions": [
+          "/private/",
+          "/purchase/"
+        ],
+        "googlebot_samples": [
+          "/"
+        ],
+        "hreflang_groups": [
+          {
+            "en": "https://shop.example.invalid/en/catalog/",
+            "fr": "https://shop.example.invalid/fr/catalog/",
+            "x-default": "https://shop.example.invalid/catalog/"
+          }
+        ]
+      }
+    },
+    {
+      "id": "example-publication",
+      "home": "https://publication.example.invalid",
+      "sitemap": "https://publication.example.invalid/sitemap-index.xml",
+      "max_pages": 120,
+      "focus_path_contains": [
+        "/guides/"
+      ],
+      "locale_prefixes": {
+        "/de/": "de",
+        "/it/": "it"
+      },
+      "excluded_path_prefixes": [
+        "/account/"
+      ]
+    }
+  ]
+}
