@@ -14,6 +14,8 @@ class LowCostPilotConfigurationTests(unittest.TestCase):
         self.assertEqual(sites[0]["home"], "https://www.lowcost-europa.eu")
         self.assertEqual(sites[0]["sitemap"], "https://www.lowcost-europa.eu/sitemap.xml")
         self.assertEqual(sites[0]["focus_path_contains"], ["/products/"])
+        self.assertEqual(sites[0]["sitemap_readiness"]["advertised_xml"],
+                         "https://www.lowcost-europa.eu/sitemap-search.xml")
         self.assertNotIn("sevelora.eu", json.dumps(config).lower())
 
     def test_manual_performance_test_is_also_lowcost_only(self):

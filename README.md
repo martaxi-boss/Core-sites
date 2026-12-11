@@ -4,7 +4,7 @@ Core reutilizável para acompanhar e melhorar os sites de afiliação, sem proce
 
 ## Estado e objetivos
 
-**v3:** motor de auditoria técnica e de oportunidades comerciais com prioridades P0/P1/P2, até dois briefings editoriais por site, análise de links internos e entrada opcional de dados reais do Search Console (CSV privado). O perfil `early_site` é exclusivo do piloto Low Cost Europa: distingue sinais iniciais de sinais com maior suporte, sem autorizar edições automáticas. Execução via GitHub Actions; apenas relatórios e propostas, sem alterar sites ou gerar visitas artificiais.
+**v3.1:** motor de auditoria técnica e de oportunidades comerciais com prioridades P0/P1/P2, até dois briefings editoriais por site, análise de links internos e entrada opcional de dados reais do Search Console (CSV privado). O perfil `early_site` é exclusivo do piloto Low Cost Europa: distingue sinais iniciais de sinais com maior suporte, sem autorizar edições automáticas. Execução via GitHub Actions; apenas relatórios e propostas, sem alterar sites ou gerar visitas artificiais.
 
 **Piloto ativo: apenas Low Cost Europa** (`https://www.lowcost-europa.eu/`).
 
@@ -16,7 +16,7 @@ O catálogo do Sevelora, os links manuais do Low Cost, credenciais privadas, bac
 
 ## O que faz
 
-1. Descobre páginas através do sitemap XML público, sempre no domínio canónico.
+1. Descobre páginas através do sitemap XML público, sempre no domínio canónico. Valida aliases XML explicitamente configurados, igualdade de URLs com TXT e a rota anunciada em robots.txt, sem confundir entrega HTTP com indexação.
 2. Respeita robots.txt e impõe limites rígidos de páginas, respostas e tempo.
 3. Deteta problemas em títulos, canonicals, meta descriptions, headings, noindex, alt e ligações internas.
 4. Prioriza oportunidades de conteúdo original orientado para compradores, sem inventar dados de pesquisa.
@@ -96,3 +96,7 @@ As propostas específicas e as métricas por página ficam exclusivamente no rel
 - O Google decide indexação e posicionamento; nenhuma ferramenta garante ranking.
 
 Para ativar a análise comercial com dados reais, ainda é necessário fornecer uma exportação privada autorizada. Alterações específicas no site exigem PR revisto e validação; medir o efeito com dados reais, não com visitas simuladas. **Nenhum código de projetos externos foi copiado; foram estudadas as ideias e reimplementadas funcionalidades limitadas e próprias.**
+
+## Evolução partilhada e higiene
+
+As melhorias comprovadas no piloto Low Cost Europa devem regressar a este repositório como regras, testes e módulos reutilizáveis, sem copiar configurações, credenciais, catálogos ou código específico de Django/Next.js. As definições `sitemap_readiness.text_sitemap`, `xml_aliases` e `advertised_xml` permitem declarar a política de cada futuro site; o piloto atual continua restrito ao Low Cost. A revisão semanal confronta períodos comparáveis e métricas verificadas de pesquisa, saídas comerciais e vendas, mantendo dados privados fora do GitHub. Separar Lighthouse de laboratório, Core Web Vitals de campo e disponibilidade de imagens de fornecedor. Implementar apenas melhorias sustentadas por evidência; preservar PR, testes, histórico e versão de recuperação, retirar branches integradas e procedimentos obsoletos. Nenhum site é ativado ou publicado automaticamente pelo Core. Ver [registo de aprendizagem](docs/LEARNING-20261211.md).

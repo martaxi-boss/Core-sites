@@ -1,4 +1,4 @@
-# SEO Growth Core — operating roadmap (v3, local-first)
+# SEO Growth Core — operating roadmap (v3.1, local-first)
 
 Purpose: a shared, low-maintenance SEO growth backlog for existing and future affiliate websites.
 This core runs in isolated GitHub Actions runners. It never runs a resident daemon on the VPS.
@@ -10,6 +10,9 @@ This core runs in isolated GitHub Actions runners. It never runs a resident daem
 
 The site roster is in sites.json. Each entry must be the canonical HTTPS host
 and public XML sitemap, with bounded page count and shopping-related URL patterns.
+Optional explicit XML aliases, TXT endpoint and advertised XML policy are validated
+independently for identical canonical URL sets. A site may intentionally advertise
+an equivalent alternate route, but a broken alias remains a real failure.
 
 ## What happens when the scheduled job runs
 

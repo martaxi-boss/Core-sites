@@ -8,7 +8,14 @@
       "focus_path_contains": [
         "/products/"
       ],
-      "gsc_profile": "early_site"
+      "gsc_profile": "early_site",
+      "sitemap_readiness": {
+        "text_sitemap": "https://www.lowcost-europa.eu/sitemap.txt",
+        "xml_aliases": [
+          "https://www.lowcost-europa.eu/sitemap-search.xml"
+        ],
+        "advertised_xml": "https://www.lowcost-europa.eu/sitemap-search.xml"
+      }
     }
   ]
 }

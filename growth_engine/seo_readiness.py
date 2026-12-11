@@ -19,17 +19,41 @@ def public_probe(url: str, host: str) -> tuple[bytes, str]:
     status, final_url, body, content_type, x_robots = core.get(url)
     if status != 200:
         raise ValueError(f"HTTP {status} at {url}")
-    if core.safe_url(final_url, host) != core.safe_url(url, host):
+    if final_url != url:
         raise ValueError(f"Canonical public endpoint redirected: {url}")
     return body, content_type
+
+
+def sitemap_endpoints(site: dict) -> tuple[str, str, list[str], str]:
+    """Resolve explicit per-site XML aliases and robots declaration policy.
+
+    Aliases are additional public XML endpoints for the same root URL set.
+    No discovery or fallback to arbitrary robots declarations is allowed.
+    """
+    home = site["home"].rstrip("/")
+    host = core.origin_host(home)
+    primary = site["sitemap"]
+    policy = site.get("sitemap_readiness", {})
+    if not isinstance(policy, dict):
+        raise ValueError("Invalid sitemap readiness policy")
+    txt = policy.get("text_sitemap", home + "/sitemap.txt")
+    aliases = policy.get("xml_aliases", [])
+    advertised = policy.get("advertised_xml", primary)
+    if not isinstance(aliases, list) or len(aliases) > 3:
+        raise ValueError("At most three explicit XML aliases are supported")
+    endpoints = [primary, txt, *aliases]
+    if any(not isinstance(url, str) or core.safe_url(url, host) != url for url in endpoints):
+        raise ValueError("Sitemap endpoints must be canonical same-host HTTPS URLs")
+    if len(set(endpoints)) != len(endpoints) or advertised not in [primary, *aliases]:
+        raise ValueError("Invalid XML aliases or advertised XML endpoint")
+    return primary, txt, aliases, advertised
 
 
 def inspect(site: dict, crawl: dict) -> dict:
     """Compare XML/TXT/robots and the recorded HTML crawl; never mutate the website."""
     home = site["home"].rstrip("/")
     host = core.origin_host(home)
-    xml_url = site["sitemap"]
-    txt_url = home + "/sitemap.txt"
+    xml_url, txt_url, xml_aliases, advertised_xml = sitemap_endpoints(site)
     robots_url = home + "/robots.txt"
     errors: list[str] = []
     warnings: list[str] = []
@@ -40,9 +64,6 @@ def inspect(site: dict, crawl: dict) -> dict:
 
     if site.get("id") != "lowcost-europa":
         raise ValueError("This bounded pilot is authorized only for Low Cost Europa")
-    if (core.safe_url(xml_url, host) != xml_url or
-            core.safe_url(txt_url, host) != txt_url):
-        raise ValueError("Pilot endpoints must be canonical HTTPS URLs on the same host")
 
     for kind, url in (("xml", xml_url), ("txt", txt_url), ("robots", robots_url)):
         try:
@@ -94,13 +115,37 @@ def inspect(site: dict, crawl: dict) -> dict:
         errors.append("Cannot establish XML/TXT parity because one sitemap has no valid URLs")
         checks["xml_txt_parity"] = {"passed": False, "xml_urls": len(xml_urls), "txt_urls": len(txt_urls)}
 
+    # Verify configured aliases independently; a successful primary or TXT never
+    # conceals a broken endpoint which is actually advertised to search engines.
+    alias_checks = []
+    for alias in xml_aliases:
+        result = {"url": alias, "http": None, "passed": False}
+        try:
+            body, content_type = public_probe(alias, host)
+            result.update(http=200, content_type=content_type)
+            kind, raw_urls = core.xml_locs(body)
+            normalized = [core.safe_url(url, host) for url in raw_urls]
+            result["urls"] = len(raw_urls)
+            result["passed"] = (
+                kind == "urlset" and bool(xml_urls)
+                and all(url is not None and url == raw for url, raw in zip(normalized, raw_urls))
+                and len(set(raw_urls)) == len(raw_urls)
+                and set(raw_urls) == set(xml_urls)
+            )
+        except Exception as exc:
+            result["error_type"] = type(exc).__name__
+        if not result["passed"]:
+            errors.append("Configured XML alias failed canonical URL-set parity")
+        alias_checks.append(result)
+    checks["xml_aliases"] = alias_checks
+
     if robots_text:
         declared = []
         for line in robots_text.splitlines():
             line = line.strip()
             if line.casefold().startswith("sitemap:"):
                 declared.append(line.split(":", 1)[1].strip())
-        missing_declarations = [url for url in (xml_url, txt_url) if url not in declared]
+        missing_declarations = [url for url in (advertised_xml, txt_url) if url not in declared]
         if missing_declarations:
             errors.append("robots.txt does not advertise both canonical XML and TXT sitemaps")
         robots = RobotFileParser()
@@ -113,7 +158,8 @@ def inspect(site: dict, crawl: dict) -> dict:
         if denied_core:
             errors.append(f"robots.txt blocks the Core-sites crawler on {len(denied_core)} declared sitemap URLs")
         checks["robots"] = {
-            "http": 200, "declares_xml": xml_url in declared, "declares_txt": txt_url in declared,
+            "http": 200, "declares_xml": advertised_xml in declared, "declares_txt": txt_url in declared,
+            "advertised_xml": advertised_xml, "primary_xml_declared": xml_url in declared,
             "declared_sitemap_urls": len(declared), "googlebot_denied": len(denied_google),
             "core_crawler_denied": len(denied_core),
         }
@@ -178,6 +224,8 @@ def markdown(report: dict) -> str:
         f"- HTML: {c.get('html_audit', {}).get('pages_scanned', 0)} páginas",
         "", "## Erros", "",
     ]
+    for alias in c.get("xml_aliases", []):
+        lines.insert(9, f"- XML alternativo: {alias['url']} — {'PASS' if alias['passed'] else 'FAIL'}")
     lines.extend(f"- {message}" for message in report["errors"])
     if not report["errors"]:
         lines.append("- Nenhum nesta verificação pública.")
