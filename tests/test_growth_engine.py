@@ -12,11 +12,17 @@ from growth_engine.planner import technical_queue, commercial_briefs, markdown, 
 import seo_growth_core as core
 
 
+SITE = {"id": "example-shop", "focus_path_contains": ["/category/"],
+        "category_path_prefixes": ["/category/"],
+        "editorial_sections": ["Materiais, higiene e manutenção", "Critérios de escolha"],
+        "locale_prefixes": {"/pt/": "pt", "/es/": "es"}}
+
+
 def sample_report():
-    home = "https://sevelora.eu/"
-    cat = "https://sevelora.eu/categoria/anal"
+    home = "https://shop.example.invalid/"
+    cat = "https://shop.example.invalid/category/alpha"
     return {
-        "site": "sevelora", "home": home,
+        "site": "example-shop", "home": home,
         "checked_at_utc": "2026-11-19T18:00:00+00:00",
         "sitemap_urls": 2, "pages_scanned": 2, "partial_scan": False,
         "findings": [
@@ -28,13 +34,13 @@ def sample_report():
              "recommendation": "Add accurate alt text"},
         ],
         "page_signals": [
-            {"url": home, "title": "Sevelora | Catálogo", "words": 200,
+            {"url": home, "title": "Example Shop | Catálogo", "words": 200,
              "outbound_internal": [], "incoming_links": 0},
-            {"url": cat, "title": "Artigos para Adultos | Anal", "words": 75,
+            {"url": cat, "title": "Example Products | Alpha", "words": 75,
              "outbound_internal": [], "incoming_links": 0},
         ],
         "growth_opportunities": [
-            {"url": cat, "title": "Artigos para Adultos | Anal", "incoming_links": 0,
+            {"url": cat, "title": "Example Products | Alpha", "incoming_links": 0,
              "suggestion": "More useful buyer information"},
         ],
     }
@@ -43,27 +49,27 @@ def sample_report():
 class GscTests(unittest.TestCase):
     def test_import_english_and_filter_different_host(self):
         csv = ('Page,Query,Clicks,Impressions,CTR,Position,Country\n'
-               'https://sevelora.eu/categoria/anal,escolher produto,1,120,0.83%,8.5,prt\n'
+               'https://shop.example.invalid/category/alpha,escolher produto,1,120,0.83%,8.5,prt\n'
                'https://other.invalid/p,codigo,2,100,2%,5,prt\n'
-               'https://sevelora.eu/categoria/anal,other,50,10,500%,5,prt\n')
+               'https://shop.example.invalid/category/alpha,other,50,10,500%,5,prt\n')
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "data.csv"
             path.write_text(csv, encoding="utf-8")
-            rows, info = load_csv(path, "sevelora.eu", country_filter="prt")
+            rows, info = load_csv(path, "shop.example.invalid", country_filter="prt")
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].impressions, 120)
         self.assertEqual(info["rows_rejected"], 2)
-        opportunities = page_opportunities(rows, {"https://sevelora.eu/categoria/anal"})
+        opportunities = page_opportunities(rows, {"https://shop.example.invalid/category/alpha"})
         self.assertEqual(len(opportunities), 1)
         self.assertEqual(opportunities[0]["clicks"], 1)
 
     def test_import_semicolon_portuguese_decimal_comma(self):
         csv = ('Página;Consulta;Cliques;Impressões;Posição;País\n'
-               'https://sevelora.eu/categoria/anal;exemplo de pesquisa;0;101;12,4;prt\n')
+               'https://shop.example.invalid/category/alpha;exemplo de pesquisa;0;101;12,4;prt\n')
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "data.csv"
             path.write_text(csv, encoding="utf-8-sig")
-            rows, info = load_csv(path, "sevelora.eu")
+            rows, info = load_csv(path, "shop.example.invalid")
         self.assertEqual(rows[0].position, 12.4)
         self.assertEqual(rows[0].impressions, 101)
 
@@ -72,39 +78,39 @@ class GscTests(unittest.TestCase):
             path = Path(temp) / "data.csv"
             path.write_text('Query,Clicks,Impressions,Position\nabc,0,5,9\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Joint page"):
-                load_csv(path, "sevelora.eu")
+                load_csv(path, "shop.example.invalid")
 
     def test_country_filter_rejects_csv_with_no_country_dimension(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "global.csv"
             path.write_text(
                 "Page,Query,Clicks,Impressions,Position\n"
-                "https://sevelora.eu/p,example,0,100,8\n",
+                "https://shop.example.invalid/p,example,0,100,8\n",
                 encoding="utf-8"
             )
             with self.assertRaisesRegex(ValueError, "Country column"):
-                load_csv(path, "sevelora.eu", country_filter="pt")
+                load_csv(path, "shop.example.invalid", country_filter="pt")
 
     def test_country_filter_drops_empty_country(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "countries.csv"
             path.write_text(
                 "Page,Query,Clicks,Impressions,Position,Country\n"
-                "https://sevelora.eu/p,example,0,100,8,\n"
-                "https://sevelora.eu/p,example2,0,100,8,prt\n",
+                "https://shop.example.invalid/p,example,0,100,8,\n"
+                "https://shop.example.invalid/p,example2,0,100,8,prt\n",
                 encoding="utf-8"
             )
-            rows, info = load_csv(path, "sevelora.eu", country_filter="pt")
+            rows, info = load_csv(path, "shop.example.invalid", country_filter="pt")
         self.assertEqual(len(rows), 1)
         self.assertEqual(info["rows_rejected"], 1)
 
     def test_small_or_high_ctr_not_marked_as_growth_opportunity(self):
         rows = [
-            GscRow("https://sevelora.eu/p", "tiny", 0, 5, 8),
-            GscRow("https://sevelora.eu/p", "high ctr", 10, 50, 8),
-            GscRow("https://sevelora.eu/p", "low", 0, 40, 10),
+            GscRow("https://shop.example.invalid/p", "tiny", 0, 5, 8),
+            GscRow("https://shop.example.invalid/p", "high ctr", 10, 50, 8),
+            GscRow("https://shop.example.invalid/p", "low", 0, 40, 10),
         ]
-        q = page_opportunities(rows, {"https://sevelora.eu/p"})
+        q = page_opportunities(rows, {"https://shop.example.invalid/p"})
         self.assertEqual([x["query"] for x in q], ["low"])
 
 
@@ -115,15 +121,15 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(queue[0]["priority"], "P1")
 
     def test_brief_in_portuguese_and_site_specific(self):
-        briefs = commercial_briefs(sample_report(), {"id": "sevelora"}, limit=2)
+        briefs = commercial_briefs(sample_report(), SITE, limit=2)
         self.assertEqual(len(briefs), 1)
         self.assertEqual(briefs[0]["state"], "proposal_only")
         self.assertTrue(any("higiene" in s.lower() for s in briefs[0]["suggested_sections"]))
-        self.assertEqual(briefs[0]["internal_link_suggestion"]["source"], "https://sevelora.eu/")
+        self.assertEqual(briefs[0]["internal_link_suggestion"]["source"], "https://shop.example.invalid/")
 
     def test_gsc_queries_redacted_from_public_markdown(self):
-        rows = [GscRow("https://sevelora.eu/categoria/anal", "minha-pesquisa-confidencial", 0, 500, 7)]
-        result = plan(sample_report(), {"id": "sevelora"}, rows)
+        rows = [GscRow("https://shop.example.invalid/category/alpha", "minha-pesquisa-confidencial", 0, 500, 7)]
+        result = plan(sample_report(), SITE, rows)
         self.assertEqual(result["gsc"]["status"], "provided_export")
         public = markdown(result, public=True)
         private = markdown(result, public=False)
@@ -131,14 +137,14 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("minha-pesquisa-confidencial", private)
 
     def test_no_metrics_claimed_without_real_gsc_data(self):
-        result = plan(sample_report(), {"id": "sevelora"})
+        result = plan(sample_report(), SITE)
         self.assertEqual(result["gsc"]["status"], "not_connected")
         self.assertEqual(result["guardrails"]["traffic_policy"], "no_synthetic_clicks_or_visitors")
         self.assertNotIn("Pesquisa observada:", markdown(result))
 
     def test_public_json_redacts_gsc_query_and_metrics(self):
-        rows = [GscRow("https://sevelora.eu/categoria/anal", "privado-muito-identificavel", 0, 348, 9)]
-        result = plan(sample_report(), {"id": "sevelora"}, rows,
+        rows = [GscRow("https://shop.example.invalid/category/alpha", "privado-muito-identificavel", 0, 348, 9)]
+        result = plan(sample_report(), SITE, rows,
                       {"rows_accepted": 1, "rows_rejected": 0})
         raw = json.dumps(result, ensure_ascii=False)
         self.assertIn("privado-muito-identificavel", raw)
@@ -156,7 +162,7 @@ class PlannerTests(unittest.TestCase):
         for item in report["page_signals"]:
             item["words"] = 1100
             item["incoming_links"] = 5
-        self.assertEqual(commercial_briefs(report, {"id": "sevelora"}), [])
+        self.assertEqual(commercial_briefs(report, SITE), [])
 
     def test_gsc_demand_reveals_rich_page_opportunity(self):
         report = sample_report()
@@ -164,49 +170,49 @@ class PlannerTests(unittest.TestCase):
         for item in report["page_signals"]:
             item["words"] = 1000
             item["incoming_links"] = 5
-        rows = [GscRow("https://sevelora.eu/categoria/anal", "pesquisa reais testes", 0, 200, 9)]
-        briefs = commercial_briefs(report, {"id": "sevelora", "focus_path_contains": ["/categoria/"]}, rows)
+        rows = [GscRow("https://shop.example.invalid/category/alpha", "pesquisa reais testes", 0, 200, 9)]
+        briefs = commercial_briefs(report, SITE, rows)
         self.assertEqual(len(briefs), 1)
         self.assertEqual(briefs[0]["gsc_query"], "pesquisa reais testes")
 
     def test_categories_first_without_real_search_demand(self):
         report = sample_report()
-        product = "https://sevelora.eu/produto/123"
+        product = "https://shop.example.invalid/item/123"
         report["page_signals"].append({
-            "url": product, "title": "Produto Sevelora X", "words": 12,
+            "url": product, "title": "Produto Example Shop X", "words": 12,
             "outbound_internal": [], "incoming_links": 0
         })
         report["growth_opportunities"].insert(0, {
-            "url": product, "title": "Produto Sevelora X", "incoming_links": 0,
+            "url": product, "title": "Produto Example Shop X", "incoming_links": 0,
             "suggestion": "review"
         })
-        briefs = commercial_briefs(report, {"id": "sevelora"}, limit=2)
-        self.assertEqual(briefs[0]["url"], "https://sevelora.eu/categoria/anal")
+        briefs = commercial_briefs(report, SITE, limit=2)
+        self.assertEqual(briefs[0]["url"], "https://shop.example.invalid/category/alpha")
 
     def test_cannot_suggest_same_page_in_another_locale(self):
         target = {
-            "url": "https://www.lowcost-europa.eu/products/hifu/",
-            "title": "HIFU profissional"
+            "url": "https://www.example.invalid/products/alpha/",
+            "title": "Equipment profissional"
         }
         pages = [
             target,
-            {"url": "https://www.lowcost-europa.eu/pt/products/hifu/",
-             "title": "HIFU profissional", "outbound_internal": []},
-            {"url": "https://www.lowcost-europa.eu/pt/",
-             "title": "HIFU equipamentos", "outbound_internal": []}
+            {"url": "https://www.example.invalid/pt/products/alpha/",
+             "title": "Equipment profissional", "outbound_internal": []},
+            {"url": "https://www.example.invalid/pt/",
+             "title": "Equipment equipamentos", "outbound_internal": []}
         ]
-        suggestion = suggest_internal_source(target, pages)
-        self.assertEqual(suggestion["source"], "https://www.lowcost-europa.eu/pt/")
+        suggestion = suggest_internal_source(target, pages, SITE)
+        self.assertEqual(suggestion["source"], "https://www.example.invalid/pt/")
 
     def test_does_not_link_across_language_versions(self):
-        target = {"url": "https://www.lowcost-europa.eu/pt/products/hifu/", "title": "HIFU profissional"}
+        target = {"url": "https://www.example.invalid/pt/products/alpha/", "title": "Equipment profissional"}
         pages = [
             target,
-            {"url": "https://www.lowcost-europa.eu/es/products/hifu/", "title": "HIFU profesional", "outbound_internal": []},
-            {"url": "https://www.lowcost-europa.eu/pt/", "title": "HIFU inicial", "outbound_internal": []},
+            {"url": "https://www.example.invalid/es/products/alpha/", "title": "Equipment profesional", "outbound_internal": []},
+            {"url": "https://www.example.invalid/pt/", "title": "Equipment inicial", "outbound_internal": []},
         ]
-        source = suggest_internal_source(target, pages)
-        self.assertEqual(source["source"], "https://www.lowcost-europa.eu/pt/")
+        source = suggest_internal_source(target, pages, SITE)
+        self.assertEqual(source["source"], "https://www.example.invalid/pt/")
 
     def test_does_not_report_orphans_on_partial_crawl(self):
         site = {"id": "test", "home": "https://example.com",

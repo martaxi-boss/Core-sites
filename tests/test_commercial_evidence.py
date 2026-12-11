@@ -14,15 +14,18 @@ from growth_engine.commercial import inspect_cards, issues
 from growth_engine.page_metrics import review_pages
 from growth_engine.planner import commercial_price_queue
 
-PAGE = "https://www.example.invalid/pt/products/hifu/"
+PAGE = "https://www.example.invalid/pt/products/alpha/"
 SITE = {"id": "test", "home": "https://www.example.invalid",
         "focus_path_contains": ["/products/"]}
-AUDIT = {"page_signals": [{"url": PAGE, "title": "HIFU"}], "findings": [],
+AUDIT = {"page_signals": [{"url": PAGE, "title": "Equipment"}], "findings": [],
          "growth_opportunities": [], "pages_scanned": 1, "sitemap_urls": 1,
          "partial_scan": False}
 SCOPE = "synthetic-private-filter; Web; 28 days; all countries and devices"
 TABLE = ("Páginas principais;Cliques;Impressões;CTR;Posição\n"
          + PAGE + ";0;12345;0%;8,5\n")
+POLICY = {"path_prefixes": ["/pt/products/", "/es/products/"],
+          "currency": "EUR", "purchase_path_template": "/go/{id}/",
+          "price_review_path_prefixes": ["/pt/products/"]}
 CARD = ('<article data-offer-card data-offer-id="123" data-price="450.00" data-currency="EUR">'
         '<img data-product-image src="https://images.example.invalid/a.jpg" alt="Equipment">'
         '<a href="/go/123/" rel="sponsored nofollow noopener">Price</a></article>')
@@ -89,7 +92,7 @@ class PageMetricsTests(unittest.TestCase):
 
 class CommercialCardsTests(unittest.TestCase):
     def test_complete_card_no_findings(self):
-        result = inspect_cards("<section data-catalog-explorer>"+CARD+"</section>", PAGE)
+        result = inspect_cards("<section data-catalog-explorer>"+CARD+"</section>", PAGE, POLICY)
         self.assertEqual(result["cards"], 1)
         self.assertEqual(result["price_cards"], 1)
         self.assertEqual(result["affiliate_cta_cards"], 1)
@@ -97,15 +100,15 @@ class CommercialCardsTests(unittest.TestCase):
 
     def test_invalid_markup_and_duplicate_id(self):
         bad = CARD.replace("450.00", "NaN").replace("https://", "http://").replace("/go/123/", "/go/999/")
-        result = inspect_cards("<section data-catalog-explorer>"+CARD+bad+"</section>", PAGE)
+        result = inspect_cards("<section data-catalog-explorer>"+CARD+bad+"</section>", PAGE, POLICY)
         self.assertEqual(result["cards"], 2)
         self.assertEqual(result["duplicate_card_ids"], 1)
         self.assertEqual(len(issues(result)), 4)
 
     def test_missing_markup_is_unknown_not_empty(self):
-        self.assertIsNone(inspect_cards("<p>other layout</p>", PAGE))
-        self.assertIsNone(inspect_cards("<section data-catalog-explorer>"+CARD+"</section>", "https://www.example.invalid/"))
-        empty = inspect_cards('<section data-catalog-explorer><div class="empty-state--catalog"></div></section>', PAGE)
+        self.assertIsNone(inspect_cards("<p>other layout</p>", PAGE, POLICY))
+        self.assertIsNone(inspect_cards("<section data-catalog-explorer>"+CARD+"</section>", "https://www.example.invalid/", POLICY))
+        empty = inspect_cards('<section data-catalog-explorer><div class="empty-state--catalog"></div></section>', PAGE, POLICY)
         self.assertTrue(empty["empty_catalog"])
         self.assertEqual(len(issues(empty)), 1)
 
@@ -116,13 +119,13 @@ class CommercialPriorityTests(unittest.TestCase):
             {"url": PAGE, "commercial_cards": {"cards": 17, "old_price_notices": 10}},
             {"url": PAGE.replace("/pt/", "/es/"),
              "commercial_cards": {"cards": 17, "old_price_notices": 10}},
-            {"url": PAGE.replace("hifu/", "cavitation/"),
+            {"url": PAGE.replace("alpha/", "cavitation/"),
              "commercial_cards": {"cards": 20, "old_price_notices": 16}},
-            {"url": PAGE.replace("hifu/", "laser/"),
+            {"url": PAGE.replace("alpha/", "laser/"),
              "commercial_cards": {"cards": 16, "old_price_notices": 4}},
         ]
         audit = {"page_signals": observations, "partial_scan": False}
-        site = {"id": "lowcost-europa"}
+        site = {"id": "example-site", "commercial_cards": POLICY}
         queue = commercial_price_queue(audit, site)
         self.assertEqual(len(queue), 2)
         self.assertTrue(queue[0]["url"].endswith("cavitation/"))

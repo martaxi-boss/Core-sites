@@ -57,38 +57,6 @@ class Metadata(HTMLParser):
             self._fragments = []
 
 
-def googlebot_rule_for_this_site(robots_text: str, path: str) -> bool:
-    """Apply Google's longest-matching path rule to a simple global robots file.
-
-    Fail closed on patterns or multiple user-agent groups rather than guessing.
-    Python urllib.robotparser returns the *first* path match, unlike Google.
-    """
-    rules = []
-    agents = []
-    for line in robots_text.splitlines():
-        line = line.split("#", 1)[0].strip()
-        if not line or ":" not in line:
-            continue
-        key, value = (part.strip() for part in line.split(":", 1))
-        key = key.casefold()
-        if key == "user-agent":
-            agents.append(value.casefold())
-        if key in ("allow", "disallow"):
-            if "*" in value or "$" in value:
-                raise ValueError("Unexpected robots wildcard; requires a full RFC-compliant evaluator")
-            if value:
-                rules.append((key, value))
-    if agents != ["*"]:
-        raise ValueError("Unexpected robots user-agent groups; cannot infer Googlebot policy")
-    matches = [(len(value), 1 if key == "allow" else 0)
-               for key, value in rules if path.startswith(value)]
-    if not matches:
-        return True
-    length, is_allow = max(matches)
-    return bool(is_allow)
-
-
-
 def expected_hreflang(url, site=None):
     for group in (site or {}).get("live_qa", {}).get("hreflang_groups", []):
         if url in group.values():

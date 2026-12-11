@@ -12,7 +12,9 @@ from growth_engine import cli
 from growth_engine.baseline import load_baseline
 
 SITE = {"id": "test", "home": "https://www.example.invalid",
-        "focus_path_contains": ["/products/"], "gsc_profile": "early_site"}
+        "focus_path_contains": ["/products/"], "gsc_profile": "early_site",
+        "sitemap": "https://www.example.invalid/sitemap.xml",
+        "sitemap_readiness": {"text_sitemap": "https://www.example.invalid/sitemap.txt"}}
 QUERY = "synthetic-secret-query"
 SNAPSHOT = {
     "schema_version": 1, "site": "test", "property": "sc-domain:example.invalid",

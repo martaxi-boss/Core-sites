@@ -22,7 +22,8 @@ Q = "https://" + HOST + "/pt/products/beta/"
 ES = "https://" + HOST + "/es/products/alpha/"
 QUERY = "synthetic-private-query"
 SITE = {"id": "test", "home": "https://" + HOST,
-        "focus_path_contains": ["/products/"], "gsc_profile": "early_site"}
+        "focus_path_contains": ["/products/"], "gsc_profile": "early_site",
+        "locale_prefixes": {"/pt/": "pt", "/es/": "es"}}
 AUDIT = {"page_signals": [{"url": url, "title": "Synthetic category",
                            "incoming_links": 2, "outbound_internal": []}
                           for url in (P, Q, ES)],
@@ -74,7 +75,7 @@ class EarlySearchTests(unittest.TestCase):
                 GscRow(Q, QUERY, 0, 9, 8, "esp"),
                 GscRow(P, "unknown", 0, 9, 9),
                 GscRow(Q, "unknown", 0, 9, 9)]
-        result = query_overlaps(rows, {P, Q, ES})
+        result = query_overlaps(rows, {P, Q, ES}, site=SITE)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["country"], "prt")
         self.assertEqual({x["page"] for x in result[0]["pages"]}, {P, Q})
