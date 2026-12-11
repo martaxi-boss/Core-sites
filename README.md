@@ -39,6 +39,8 @@ python3 -m growth_engine.cli --config /externo/site.json --audit-dir /externo/re
 
 Períodos e filtros devem ser confirmados pelo proprietário. Também suporta a exportação comum de páginas CSV/ZIP (`--page-export`, `--page-export-scope`) e observações agregadas verificadas (`--baseline-json`). Não juntar tabelas independentes por aproximação. Os relatórios privados são criados em diretórios novos separados, com permissões restritas; essas entradas são rejeitadas em GitHub Actions.
 
+Para mudanças de catálogo ou estrutura, `--indexing-examples-json` compara exemplos de motivos de não indexação observados pelo proprietário com as URLs de uma auditoria pública completa. Regista separadamente a data de atualização do relatório Google e a data da mudança do site. A lista de exemplos pode ser parcial: uma URL fora do sitemap atual não é, por si, uma falha técnica. O resultado detalhado fica apenas em `--private-out`; consultar [o formato](docs/CONFIGURATION.md).
+
 ## Evolução e higiene contínuas
 
 Aplicar ao motor somente aprendizagens generalizáveis, comprovadas e cobertas por regressões. Regras específicas ficam nos consumidores. Testar antes de integrar, verificar a revisão exata, retirar branches já integradas e manter versões recuperáveis sem reescrever histórico. Remover documentação operacional obsoleta e nunca transportar segredos, tráfego, catálogos ou relatórios privados.
