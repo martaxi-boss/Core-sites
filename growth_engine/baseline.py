@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .profiles import sitemap_policy
+
 
 def _count(value):
     if type(value) is not int or value < 0:
@@ -28,8 +30,13 @@ def load_baseline(path: Path, site: dict) -> dict:
     raw = json.loads(path.read_text(encoding="utf-8-sig"))
     host = urlsplit(site["home"]).hostname or ""
     domain = host.removeprefix("www.")
+    property_name = site.get("gsc_property", "sc-domain:" + domain)
+    primary, txt, aliases, advertised = sitemap_policy(site)
+    endpoints = {"xml": advertised}
+    if txt is not None:
+        endpoints["txt"] = txt
     if (raw.get("schema_version") != 1 or raw.get("site") != site["id"]
-            or raw.get("property") != "sc-domain:" + domain
+            or raw.get("property") != property_name
             or raw.get("source") != "owner_search_console_screenshots"):
         raise ValueError("Baseline schema, property or site mismatch")
     captured = _day(raw["captured_on"])
@@ -46,16 +53,16 @@ def load_baseline(path: Path, site: dict) -> dict:
         raise ValueError("Invalid query observations")
     indexed, excluded = _count(idx["indexed"]), _count(idx["not_indexed"])
     idx_day = _day(idx["updated_on"])
-    if idx_day > captured or idx["sitemap"] != site["home"].rstrip("/") + "/sitemap.txt":
+    if idx_day > captured or idx["sitemap"] not in [primary, *aliases, txt]:
         raise ValueError("Indexing scope mismatch")
     sitemaps = {}
-    for kind in ("txt", "xml"):
+    for kind, url in endpoints.items():
         entry = raw["sitemaps"][kind]
         observed_on = _day(entry["last_reported_read"])
         status = entry["status"]
         if observed_on > captured or status not in {"success", "could_not_fetch"}:
             raise ValueError("Invalid sitemap observation")
-        sitemaps[kind] = {"url": site["home"].rstrip("/") + "/sitemap." + kind,
+        sitemaps[kind] = {"url": url,
                           "status": status, "last_reported_read": observed_on,
                           "discovered": _count(entry["discovered"])}
     total = indexed + excluded

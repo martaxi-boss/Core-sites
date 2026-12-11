@@ -178,14 +178,15 @@ def page_opportunities(rows: list[GscRow], sample_pages: set[str], limit: int = 
     return sorted(selected, key=order)[:limit]
 
 
-def query_overlaps(rows: list[GscRow], sample_pages: set[str], limit: int = 5) -> list[dict]:
+def query_overlaps(rows: list[GscRow], sample_pages: set[str], limit: int = 5,
+                   site: dict | None = None) -> list[dict]:
     """Private same-locale/country review hints, not proof of cannibalization."""
+    from .profiles import locale_for
     groups = {}
     for (page, query, market), row in _unambiguous_rows(rows).items():
         if not market or page not in sample_pages or row.impressions < 5 or not 1 <= row.position <= 80:
             continue
-        path = urlsplit(page).path.strip("/").split("/")
-        locale = path[0] if path[0] in {"pt", "es"} else "default"
+        locale = locale_for(page, site or {}) or "default"
         groups.setdefault((query, market, locale), []).append(row)
     result = []
     for (query, market, locale), items in groups.items():
