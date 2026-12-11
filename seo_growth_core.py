@@ -17,7 +17,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.robotparser import RobotFileParser
+from growth_engine.robots import RobotsPolicy
 import xml.etree.ElementTree as ET
 
 from growth_engine.commercial import inspect_cards, issues as card_issues
@@ -188,13 +188,12 @@ class PageParser(HTMLParser):
         return len(re.findall(r"\w+", " ".join(self.text), re.UNICODE))
 
 
-def robot_policy(home: str, host: str) -> tuple[RobotFileParser | None, str | None]:
+def robot_policy(home: str, host: str) -> tuple[RobotsPolicy | None, str | None]:
     try:
         code, final, raw, _, _ = get(home.rstrip("/") + "/robots.txt")
         if code != 200 or safe_url(final, host) is None:
             return None, "robots.txt unavailable"
-        parser = RobotFileParser()
-        parser.parse(raw.decode("utf-8", errors="replace").splitlines())
+        parser = RobotsPolicy(raw.decode("utf-8", errors="replace"))
         return parser, None
     except (HTTPError, URLError, TimeoutError, ValueError):
         return None, "robots.txt unavailable; crawl safety cannot be confirmed"

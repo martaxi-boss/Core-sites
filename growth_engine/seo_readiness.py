@@ -9,7 +9,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-from urllib.robotparser import RobotFileParser
+from .robots import RobotsPolicy
 from .profiles import load_config, sitemap_policy
 
 import seo_growth_core as core
@@ -141,8 +141,7 @@ def inspect(site: dict, crawl: dict) -> dict:
         missing_declarations = [url for url in (advertised_xml, txt_url) if url is not None and url not in declared]
         if missing_declarations:
             errors.append("robots.txt does not advertise all configured sitemap endpoints")
-        robots = RobotFileParser()
-        robots.parse(robots_text.splitlines())
+        robots = RobotsPolicy(robots_text)
         sample = xml_urls or txt_urls
         denied_google = [url for url in sample if not robots.can_fetch("Googlebot", url)]
         denied_core = [url for url in sample if not robots.can_fetch(core.AGENT, url)]
