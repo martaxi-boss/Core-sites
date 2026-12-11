@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 import seo_growth_core as core
-from .profiles import load_config, validate_site, locale_for, MAX_PAGES
+from .profiles import load_config, validate_site, locale_for, root_slash, MAX_PAGES
 
 SIMULATED_GOOGLEBOT = "Googlebot/2.1 (+http://www.google.com/bot.html)"
 
@@ -59,7 +59,7 @@ class Metadata(HTMLParser):
 
 def expected_hreflang(url, site=None):
     for group in (site or {}).get("live_qa", {}).get("hreflang_groups", []):
-        if url in group.values():
+        if root_slash(url) in {root_slash(value) for value in group.values()}:
             return {key.lower(): value for key, value in group.items()}
     return {}
 
@@ -69,7 +69,7 @@ def evaluate_public_page(url, html, x_robots="", site=None):
     meta = Metadata()
     meta.feed(html.decode("utf-8", errors="replace"))
     errors, warnings = [], []
-    if meta.canonicals != [url]:
+    if [root_slash(value) for value in meta.canonicals] != [root_slash(url)]:
         errors.append("canonical_missing_or_not_self")
     if not meta.viewport:
         errors.append("missing_mobile_viewport")
@@ -89,9 +89,9 @@ def evaluate_public_page(url, html, x_robots="", site=None):
         except ValueError:
             errors.append("invalid_hreflang_url")
     for key, href in expected_hreflang(url, site).items():
-        if observed.get(key) != href:
+        if root_slash(observed.get(key, "")) != root_slash(href):
             errors.append("hreflang_" + key + "_wrong_or_missing")
-    if observed and url not in observed.values():
+    if observed and root_slash(url) not in {root_slash(value) for value in observed.values()}:
         errors.append("missing_hreflang_self_reference")
     locale = locale_for(url, site)
     if locale:
@@ -150,7 +150,7 @@ def perform(site, pause=0.20):
             continue
         try:
             status, final, body, content_type, x_robots = core.get(url)
-            if status != 200 or final != url or "html" not in content_type.lower():
+            if status != 200 or root_slash(final) != root_slash(url) or "html" not in content_type.lower():
                 errors.append({"url": url, "problem": "unexpected_http_status_redirect_or_type"})
                 continue
             page = evaluate_public_page(url, body, x_robots, site)
@@ -167,10 +167,13 @@ def perform(site, pause=0.20):
         if not blocked:
             errors.append({"url": home + path, "problem": "configured_exclusion_not_blocked"})
     # Only compare reciprocity between pages actually audited; do not fetch alternates.
-    by_url = {p["url"]: p for p in public}
+    by_url = {root_slash(p["url"]): p for p in public}
     for page in public:
         for alt in page["hreflang"].values():
-            if alt in by_url and page["url"] not in by_url[alt]["hreflang"].values():
+            key = root_slash(alt)
+            if key in by_url and root_slash(page["url"]) not in {
+                root_slash(value) for value in by_url[key]["hreflang"].values()
+            }:
                 errors.append({"url": page["url"], "problem": "hreflang_not_reciprocal"})
     for path in policy.get("googlebot_samples", []):
         url = home + path
@@ -179,7 +182,7 @@ def perform(site, pause=0.20):
             continue
         result = googlebot_sample(url, site)
         samples.append(result)
-        if result.get("status") != 200 or result.get("final_url") != url or result.get("errors"):
+        if result.get("status") != 200 or root_slash(result.get("final_url") or "") != root_slash(url) or result.get("errors"):
             errors.append({"url": url, "problem": "googlebot_user_agent_public_sample_difference"})
         if pause:
             time.sleep(pause)
