@@ -121,8 +121,8 @@ class UniversalReadinessTests(unittest.TestCase):
     def alias_probe(self, alias_pages=PAGES, declare_alias=True):
         advertised = "/sitemap-search.xml" if declare_alias else "/sitemap.xml"
         robots = (
-            "User-agent: *\\nAllow: /\\nSitemap: " + HOME + advertised
-            + "\\nSitemap: " + HOME + "/sitemap.txt\\n"
+            "User-agent: *\nAllow: /\nSitemap: " + HOME + advertised
+            + "\nSitemap: " + HOME + "/sitemap.txt\n"
         )
         def probe(url, host):
             if url == HOME + "/sitemap-search.xml":
@@ -133,7 +133,7 @@ class UniversalReadinessTests(unittest.TestCase):
     def test_advertised_xml_alias_is_validated_not_assumed(self):
         with patch.object(readiness, "public_probe", side_effect=self.alias_probe()):
             report = readiness.inspect(self.alias_policy(), crawl())
-        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["status"], "pass", report["errors"])
         self.assertTrue(report["checks"]["xml_aliases"][0]["passed"])
         self.assertTrue(report["checks"]["robots"]["declares_xml"])
         self.assertFalse(report["checks"]["robots"]["primary_xml_declared"])
