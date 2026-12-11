@@ -1,5 +1,7 @@
 # Aprendizagens universais
 
+- A origem HTTPS sem caminho e a mesma origem com `/` identificam a mesma página inicial. Normalizar só essa equivalência nos sitemaps e na QA; não ocultar duplicados, URLs inseguras, consultas, fragmentos ou diferenças de caminhos internos.
+
 - Um sitemap pode ter aliases equivalentes. Validar o XML anunciado, a igualdade do conjunto de URLs, duplicados, redirects e disponibilidade de cada endpoint configurado; TXT não é obrigatório em todos os sites.
 - O ficheiro robots deve ser avaliado pela regra aplicável mais específica. Uma verificação parcial não é uma aprovação integral.
 - Separar falhas de infraestrutura de testes, aplicações e fornecedores externos. Uma imagem só está concluída quando a transferência e renderização estão completas; dimensões ou placeholders não bastam.

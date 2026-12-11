@@ -43,7 +43,7 @@ def safe_url(raw: str, host: str, base: str = "") -> str | None:
         return None
     if parsed.username or parsed.password or parsed.port not in (None, 443):
         return None
-    if not parsed.path.startswith("/"):
+    if parsed.path and not parsed.path.startswith("/"):
         return None
     return urlunsplit(("https", parsed.netloc.lower(), parsed.path or "/", "", ""))
 

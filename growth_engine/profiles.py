@@ -10,13 +10,22 @@ MAX_PAGES = 500
 MAX_SITES = 8
 
 
+def root_slash(url):
+    """Normalize only a bare HTTPS origin; never collapse internal routes."""
+    parts = urlsplit(url)
+    if (parts.scheme == "https" and parts.netloc and not parts.path
+            and url == "https://" + parts.netloc):
+        return url + "/"
+    return url
+
+
 def canonical_url(value, home):
     if not isinstance(value, str) or not isinstance(home, str):
         raise ValueError("Expected HTTPS URL")
     u, h = urlsplit(value), urlsplit(home)
     if (u.scheme != "https" or h.scheme != "https" or not h.hostname
             or u.netloc != h.netloc or u.username or u.password
-            or u.port is not None or not u.path.startswith("/")
+            or u.port is not None or (u.path and not u.path.startswith("/"))
             or u.query or u.fragment):
         raise ValueError("Expected canonical same-origin HTTPS URL")
     return value
@@ -124,7 +133,7 @@ def validate_site(site, require_sitemap=True):
             if not re.fullmatch(r"(?:[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*|x-default)", label):
                 raise ValueError("Invalid hreflang label")
             canonical_url(url, home)
-        urls = set(group.values())
+        urls = {root_slash(url) for url in group.values()}
         if seen & urls:
             raise ValueError("Ambiguous alternate language groups")
         seen.update(urls)

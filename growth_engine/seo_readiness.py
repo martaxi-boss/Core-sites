@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from .robots import RobotsPolicy
-from .profiles import load_config, sitemap_policy
+from .profiles import load_config, sitemap_policy, root_slash
 
 import seo_growth_core as core
 
@@ -20,7 +20,7 @@ def public_probe(url: str, host: str) -> tuple[bytes, str]:
     status, final_url, body, content_type, x_robots = core.get(url)
     if status != 200:
         raise ValueError(f"HTTP {status} at {url}")
-    if final_url != url:
+    if root_slash(final_url) != root_slash(url):
         raise ValueError(f"Canonical public endpoint redirected: {url}")
     return body, content_type
 
@@ -43,12 +43,13 @@ def expand_xml(url, host, initial=None):
         data = initial if current == url and initial is not None else public_probe(current, host)[0]
         kind, values = core.xml_locs(data)
         for value in values:
-            if core.safe_url(value, host) != value:
+            candidate = core.safe_url(value, host)
+            if candidate is None or candidate != root_slash(value):
                 raise ValueError("Noncanonical or foreign sitemap URL")
             if kind == "sitemapindex":
-                pending.append(value)
+                pending.append(candidate)
             else:
-                pages.append(value)
+                pages.append(candidate)
     if not pages or len(set(pages)) != len(pages):
         raise ValueError("Empty or duplicated XML sitemap URL set")
     return pages
@@ -84,7 +85,7 @@ def inspect(site: dict, crawl: dict) -> dict:
                     if candidate is None:
                         errors.append("TXT sitemap contains an unsafe/out-of-host URL")
                         continue
-                    if candidate != raw:
+                    if candidate != root_slash(raw):
                         errors.append("TXT sitemap URL is not normalized as canonical HTTPS")
                     txt_urls.append(candidate)
             else:
