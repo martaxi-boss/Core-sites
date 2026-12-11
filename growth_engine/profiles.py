@@ -93,6 +93,19 @@ def validate_site(site, require_sitemap=True):
     for key in ("focus_path_contains", "preferred_path_prefixes", "category_path_prefixes",
                 "excluded_path_prefixes"):
         path_prefixes(site.get(key, []))
+    if "pagination" in site:
+        pagination = site["pagination"]
+        if not isinstance(pagination, dict) or set(pagination) != {"paths", "query_parameter", "max_pages"}:
+            raise ValueError("Invalid pagination policy")
+        paths = path_prefixes(pagination["paths"])
+        if (not paths or len(set(paths)) != len(paths)
+                or any(not re.fullmatch(r"/[a-zA-Z0-9/_-]*", p) or "//" in p for p in paths)):
+            raise ValueError("Pagination paths must be explicit, distinct public paths")
+        parameter = pagination["query_parameter"]
+        if not isinstance(parameter, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", parameter):
+            raise ValueError("Invalid pagination query parameter")
+        if type(pagination["max_pages"]) is not int or not 1 <= pagination["max_pages"] <= 100:
+            raise ValueError("Invalid pagination crawl cap")
     locales = site.get("locale_prefixes", {})
     if not isinstance(locales, dict):
         raise ValueError("Invalid locale configuration")

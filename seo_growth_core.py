@@ -2,7 +2,7 @@
 """Small, bounded, read-only SEO growth core for owned websites.
 
 No synthetic traffic, search-engine scraping, or site mutations.
-Only public same-host pages listed in each site's public sitemap are fetched.
+Only public same-host sitemap pages and explicitly authorized linked pagination are fetched.
 """
 from __future__ import annotations
 
@@ -66,9 +66,17 @@ class SameHostRedirect(HTTPRedirectHandler):
 OPENER = build_opener(SameHostRedirect)
 
 
-def get(url: str) -> tuple[int, str, bytes, str, str]:
+class NoPaginationRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("Pagination redirect rejected")
+
+
+PAGINATION_OPENER = build_opener(NoPaginationRedirect)
+
+
+def get(url: str, *, opener=OPENER) -> tuple[int, str, bytes, str, str]:
     req = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/xml,text/xml,text/plain"})
-    with OPENER.open(req, timeout=TIMEOUT) as response:
+    with opener.open(req, timeout=TIMEOUT) as response:
         body = response.read(MAX_BYTES + 1)
         if len(body) > MAX_BYTES:
             raise ValueError("Response exceeds safe size cap")
@@ -136,6 +144,7 @@ class PageParser(HTMLParser):
         self._hidden = 0
         self.image_count = 0
         self.missing_image_alt = 0
+        self.empty_image_alt = 0
         self.structured_data = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -159,8 +168,12 @@ class PageParser(HTMLParser):
             self.links.append(a["href"])
         if tag == "img":
             self.image_count += 1
-            if not a.get("alt", "").strip():
+            if "alt" not in a or (a["alt"] and not a["alt"].strip()):
                 self.missing_image_alt += 1
+            elif a["alt"] == "":
+                # An explicit empty alternative is valid for decorative or redundant images.
+                # Count it separately; HTML alone cannot prove its semantic suitability.
+                self.empty_image_alt += 1
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "title":
@@ -201,6 +214,85 @@ def robot_policy(home: str, host: str) -> tuple[RobotsPolicy | None, str | None]
 
 def add(items: list[dict], level: str, url: str, problem: str, recommendation: str) -> None:
     items.append({"level": level, "url": url, "problem": problem, "recommendation": recommendation})
+
+
+def direct_link(raw, host, base):
+    """Do not turn filtered/query links into evidence for a different URL."""
+    try:
+        if urlsplit(urljoin(base, raw)).query:
+            return None
+        return safe_url(raw, host, base)
+    except ValueError:
+        return None
+
+
+def pagination_target(raw, base, host, roots, parameter):
+    """Only follow an exact page-number query on an approved sitemap route."""
+    try:
+        target = urlsplit(urljoin(base, raw))
+        if (target.scheme != "https" or target.netloc != host
+                or target.path not in roots or target.fragment):
+            return None
+        match = re.fullmatch(re.escape(parameter) + r"=([1-9][0-9]{0,2})", target.query)
+        if not match or int(match.group(1)) < 2:
+            return None
+        return urlunsplit((target.scheme, target.netloc, target.path, target.query, ""))
+    except ValueError:
+        return None
+
+
+def pagination_links(site, records, robots, host, pause):
+    """Bounded, opt-in link evidence; never add query pages to sitemap coverage."""
+    policy = site.get("pagination")
+    info = {"enabled": bool(policy), "pages_attempted": 0, "pages_scanned": 0,
+            "complete": None, "errors": []}
+    if not policy:
+        return {}, info
+    roots = {urlsplit(r["url"]).path for r in records
+             if urlsplit(r["url"]).path in policy["paths"]}
+    excluded = tuple(site.get("excluded_path_prefixes", []))
+    roots = {path for path in roots if not path.startswith(excluded)}
+    parameter = policy["query_parameter"]
+    cap = policy["max_pages"]
+    seen, pending, edges = set(), [], {}
+
+    def discover(base, links):
+        for raw in links:
+            candidate = pagination_target(raw, base, host, roots, parameter)
+            if candidate and candidate not in seen:
+                seen.add(candidate)
+                # Retain only bounded evidence plus one overflow marker.
+                if len(seen) <= cap + 1:
+                    pending.append(candidate)
+
+    for record in records:
+        discover(record["url"], record["raw_links"])
+    while pending and info["pages_attempted"] < cap:
+        url = pending.pop(0)
+        info["pages_attempted"] += 1
+        if robots is None or not all(robots.can_fetch(agent, url) for agent in (AGENT, "Googlebot")):
+            info["errors"].append({"url": url, "problem": "robots_disallowed"})
+            continue
+        try:
+            status, final, body, content_type, x_robots = get(url, opener=PAGINATION_OPENER)
+            if status != 200 or final != url or "html" not in content_type.lower():
+                raise ValueError("Unexpected pagination response")
+            parser = PageParser()
+            parser.feed(body.decode("utf-8", errors="replace"))
+            if re.search(r"\b(?:nofollow|none)\b", parser.robots + " " + x_robots, re.I):
+                raise ValueError("Pagination page disallows following links")
+            edges[url] = {dest for raw in parser.links
+                          if (dest := direct_link(raw, host, url)) is not None}
+            info["pages_scanned"] += 1
+            discover(url, parser.links)
+        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+            info["errors"].append({"url": url, "problem": type(exc).__name__})
+        if pause:
+            time.sleep(pause)
+    if pending or len(seen) > cap:
+        info["errors"].append({"problem": "page_cap_incomplete_link_audit"})
+    info["complete"] = not info["errors"]
+    return edges, info
 
 
 def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15) -> dict:
@@ -250,9 +342,11 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
                 "canonical": parser.canonical, "h1": parser.h1,
                 "robots": parser.robots + " " + x_robots, "words": parser.word_count,
                 "missing_image_alt": parser.missing_image_alt,
+                "empty_image_alt": parser.empty_image_alt,
+                "raw_links": parser.links,
                 "structured_data": parser.structured_data,
                 "outbound_internal": sorted({s for href in parser.links if
-                    (s := safe_url(href, host, url)) is not None}),
+                    (s := direct_link(href, host, url)) is not None}),
             }
             if site.get("commercial_cards"):
                 metrics = inspect_cards(decoded, url, site["commercial_cards"])
@@ -291,6 +385,16 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
         for dest in record["outbound_internal"]:
             if dest in by_url and comparable(dest) != comparable(record["url"]):
                 inbound[dest] += 1
+    paginated_edges, link_audit = pagination_links(site, records, robots, host, pause)
+    for source, destinations in paginated_edges.items():
+        for dest in destinations:
+            if dest in by_url and dest != source:
+                inbound[dest] += 1
+    full_link_sample = (len(pages) <= max_pages and len(records) == len(pages)
+                        and link_audit["complete"] is not False)
+    if link_audit["complete"] is False:
+        add(findings, "important", home, "Configured pagination link audit incomplete",
+            "Check link_audit errors before interpreting missing incoming links")
     for record in records:
         if record["title"] and counts[record["title"].strip().casefold()] > 1:
             add(findings, "important", record["url"], "Duplicate title among scanned pages", "Differentiate page title and search intent")
@@ -300,16 +404,17 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
             if dest in failed_pages:
                 add(findings, "important", record["url"], "Links to a sitemap URL that failed the same scan", "Check the internal link and target page")
         # Never infer orphans from a deliberately truncated sitemap sample.
-        if (len(pages) <= max_pages and len(records) == len(pages) and
-                inbound[record["url"]] == 0 and len(records) > 2 and
+        if (full_link_sample and inbound[record["url"]] == 0 and len(records) > 2 and
                 comparable(record["url"]) != comparable(home)):
-            add(findings, "opportunity", record["url"], "No incoming links from scanned sitemap pages", "Add a relevant contextual internal link; validate against a full site crawl")
+            scope = ("audited sitemap and pagination pages" if link_audit["enabled"]
+                     else "scanned sitemap pages")
+            add(findings, "opportunity", record["url"], "No incoming links from " + scope,
+                "Add a relevant contextual internal link; validate against a full site crawl")
 
     # No blind article production: a commercial URL alone is NOT evidence of a gap.
     # The thresholds below are screening heuristics, not Google ranking factors.
     candidate_paths = site.get("focus_path_contains", [])
     commercial = [r for r in records if any(p in urlsplit(r["url"]).path for p in candidate_paths)]
-    full_link_sample = len(pages) <= max_pages and len(records) == len(pages)
     needs_review = [
         r for r in commercial if r["words"] < 350
         or (full_link_sample and inbound[r["url"]] == 0)
@@ -326,6 +431,7 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
     signals = [
         {"url": r["url"], "title": r["title"], "words": r["words"],
          "has_structured_data": r["structured_data"], "incoming_links": inbound[r["url"]],
+         "missing_image_alt": r["missing_image_alt"], "empty_image_alt": r["empty_image_alt"],
          "outbound_internal": r["outbound_internal"],
          **({"commercial_cards": r["commercial_cards"]} if "commercial_cards" in r else {})}
         for r in records
@@ -337,6 +443,7 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
         "partial_scan": len(pages) > max_pages or robots is None or len(records) != len(pages),
         "commercial_pages_scanned": len(commercial),
         "findings": findings, "growth_opportunities": ideas,
+        "link_audit": link_audit,
         "page_signals": signals,
         "limits": "Public on-page audit only: not Search Console index coverage, rankings, sales, or unique visitors.",
     }

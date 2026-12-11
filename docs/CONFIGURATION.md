@@ -15,6 +15,7 @@ O JSON fornecido pelo consumidor contém `sites`, com 1 a 8 entradas. Cada entra
 | gsc_property | Propriedade esperada, quando a omissão baseada no domínio não é adequada. |
 | editorial_sections / ignored_title_terms | Orientação editorial opcional e termos a excluir na comparação de títulos. |
 | commercial_cards | Opt-in para path_prefixes, currency, purchase_path_template com {id}, price_review_path_prefixes. |
+| pagination | Opt-in para evidência de ligações em páginas numeradas: `paths` (rotas exatas presentes no sitemap), `query_parameter` (nome de um único parâmetro numérico) e `max_pages` (1–100 páginas adicionais). Só segue ligações HTML descobertas; respeita exclusões e robots, recusa redirects e não altera a contagem do sitemap. |
 | live_qa | robots_exclusions, googlebot_samples, hreflang_groups; todas opcionais. |
 
 O contrato de cartões reconhece os atributos semânticos `data-catalog-explorer`, `data-offer-card`, `data-offer-id`, `data-price`, `data-currency`, `data-product-image` e a ligação patrocinada configurada; formatos diferentes não recebem métricas inventadas. Um aviso de antiguidade de preço é apenas sinal de revisão, não prova de preço incorreto. A configuração pode ser adaptada em futuras extensões neutras.
