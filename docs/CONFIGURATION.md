@@ -25,3 +25,28 @@ As regras de robots são avaliadas por agente e maior especificidade; não se pr
 O ficheiro de exemplo utiliza domínios fictícios reservados. Substituir no consumidor, nunca adicionar destinos reais ao motor. Não fornecer segredos, URLs assinados, dados de visitantes ou credenciais na configuração pública.
 
 A configuração de desempenho, horários e acesso ao Search Console permanece no consumidor. Lighthouse é laboratório; comparar com dados reais de campo quando disponíveis.
+
+## Exemplos privados de indexação
+
+O argumento opcional `--indexing-examples-json` exige `--private-out`, um único site na configuração e uma auditoria pública completa com o mesmo identificador. O ficheiro é preparado pelo proprietário a partir do Search Console e fica fora do repositório. Exemplo fictício:
+
+```json
+{
+  "schema_version": 1,
+  "site": "example-site",
+  "property": "sc-domain:example.invalid",
+  "source": "owner_search_console_indexing_examples",
+  "captured_on": "2026-12-11",
+  "updated_on": "2026-12-07",
+  "site_changed_on": "2026-12-10",
+  "groups": [
+    {
+      "reason": "Discovered, currently not indexed",
+      "reported_count": 154,
+      "example_urls": ["https://example.invalid/products/retired"]
+    }
+  ]
+}
+```
+
+`site_changed_on` é opcional e deve ser fornecido apenas quando houver uma alteração importante confirmada. `updated_on` é a data mostrada no relatório de indexação, que pode ser anterior a `captured_on`. `reported_count` é a contagem daquele motivo no relatório; `example_urls` é apenas a amostra visível, nunca um inventário completo. O Core devolve as URLs que coincidem exatamente com o sitemap auditado e as que estão fora dele, sem classificar automaticamente estas últimas como erro. Não visita essas URLs, não pede indexação e não publica o relatório privado.
