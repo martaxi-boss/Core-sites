@@ -132,7 +132,8 @@ A disponibilidade ou a precisão de uma base real não é demonstrada pelo CI.
 ## Conteúdo e SEO
 
 Seleção de idioma não é tradução automática. O site fornece os próprios
-dicionários e conteúdos. Para catálogos: manter um único registo de origem,
+dicionários e conteúdos. O módulo opcional [localização de conteúdos](CONTENT_LOCALIZATION.md)
+partilha o contrato de texto, atualização incremental e fallback sem instalar modelos. Para catálogos: manter um único registo de origem,
 localizar apenas os campos de texto autorizados, associar a tradução à
 identidade e versão do texto, preservar marca, IDs, preços, moeda, imagens,
 stock e URLs; fallback explícito e validação humana dos factos comerciais.

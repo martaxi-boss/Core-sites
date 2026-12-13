@@ -1,0 +1,51 @@
+{
+  "language_routing": {
+    "enabled": true,
+    "default_language": "pt-PT",
+    "fallback_language": "en",
+    "country_languages": {
+      "PT": "pt-PT",
+      "ES": "es",
+      "FR": "fr",
+      "DE": "de",
+      "GB": "en"
+    },
+    "locale_prefixes": {
+      "/pt/": "pt-PT",
+      "/es/": "es",
+      "/fr/": "fr",
+      "/de/": "de",
+      "/en/": "en"
+    },
+    "public_paths": [
+      "/",
+      "/catalog"
+    ],
+    "public_prefixes": [
+      "/catalog/",
+      "/guides/"
+    ],
+    "excluded_prefixes": [
+      "/admin/",
+      "/private/",
+      "/api/",
+      "/go/",
+      "/checkout/"
+    ]
+  },
+  "content_localization": {
+    "mode": "translated_overlay",
+    "source_language": "pt-PT",
+    "target_languages": [
+      "es",
+      "en",
+      "fr",
+      "de"
+    ],
+    "fields": {
+      "name": 500,
+      "description": 12000
+    },
+    "max_items": 300
+  }
+}
