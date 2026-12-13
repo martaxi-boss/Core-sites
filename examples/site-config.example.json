@@ -65,7 +65,35 @@
       "gsc_country": "gbr",
       "editorial_path_prefixes": [
         "/en/"
-      ]
+      ],
+      "language_routing": {
+        "enabled": true,
+        "default_language": "en",
+        "fallback_language": "en",
+        "country_languages": {
+          "GB": "en",
+          "FR": "fr",
+          "CA": "fr"
+        },
+        "locale_prefixes": {
+          "/en/": "en",
+          "/fr/": "fr"
+        },
+        "public_paths": [
+          "/",
+          "/catalog"
+        ],
+        "public_prefixes": [
+          "/catalog/"
+        ],
+        "excluded_prefixes": [
+          "/private/",
+          "/purchase/"
+        ],
+        "localized_home_paths": {
+          "/fr/": "/fr/accueil"
+        }
+      }
     },
     {
       "id": "example-publication",

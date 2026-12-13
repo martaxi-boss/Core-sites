@@ -13,3 +13,9 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Consumer-owned local country databases and routing configuration
+.geoip/
+*.mmdb
+*.geoip.csv.gz
+language-routing.local.json
