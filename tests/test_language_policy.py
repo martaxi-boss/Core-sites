@@ -28,6 +28,8 @@ class UniversalLanguageTests(unittest.TestCase):
         for changes in (
             {"fallback_language": "xx"},
             {"country_languages": {"ca": "fr"}},
+            {"country_languages": {"CA\n": "fr"}},
+            {"locale_prefixes": {"/en/": "en\n", "/fr/": "fr"}},
             {"country_languages": {"CA": "xx"}},
             {"locale_prefixes": {"/en/": "en", "/en/us/": "en"}},
             {"locale_prefixes": {"/": "en"}},
@@ -84,6 +86,8 @@ class UniversalLanguageTests(unittest.TestCase):
                 CountryTable(bad,("CA",))
         with self.assertRaises(ValueError):
             CountryTable(rows,("ZZ",))
+        with self.assertRaises(ValueError):
+            CountryTable([rows[0],("::ffff:8.8.8.0","::ffff:8.8.8.255","CA")],("CA",))
 
 
 if __name__ == "__main__":

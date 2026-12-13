@@ -6,7 +6,7 @@ for(const [path,country,language,source,prefix,base_path,cache_control,enabled=t
  assert.deepEqual(resolveLanguage({...policy,enabled},path,country),{language,source,prefix,base_path,cache_control},path);
 }
 for(const [prefix,path,expected] of paths)assert.equal(localizedPath(policy,prefix,path),expected);
-for(const changes of [{fallback_language:"xx"},{country_languages:{ca:"fr"}},{country_languages:{CA:"xx"}},
+for(const changes of [{fallback_language:"xx"},{country_languages:{ca:"fr"}},{country_languages:{"CA\n":"fr"}},{locale_prefixes:{"/en/":"en\n","/fr/":"fr"}},{country_languages:{CA:"xx"}},
  {locale_prefixes:{"/en/":"en","/en/us/":"en"}},{locale_prefixes:{"/":"en"}},
  {public_paths:["//foreign.invalid"]},{public_prefixes:["/"]},{public_paths:["/en/catalog"]},
  {public_paths:["/","/accueil"]},{excluded_prefixes:null},{localized_home_paths:{"/fr/":"/it/start"}},

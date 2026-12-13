@@ -68,6 +68,7 @@ class CountryTable:
         ranges = {4: [], 6: []}
         last = {}
         counts = Counter()
+        retained = 0
         for i, row in enumerate(rows, 1):
             if i > MAX_ROWS or not isinstance(row, (tuple, list)) or len(row) != 3:
                 raise ValueError("Invalid or oversized country source")
@@ -79,6 +80,10 @@ class CountryTable:
             if (a.version != b.version or int(a) > int(b)
                     or not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country)):
                 raise ValueError("Invalid country range")
+            if (isinstance(a, ipaddress.IPv6Address) and
+                    (a.ipv4_mapped is not None or b.ipv4_mapped is not None
+                     or int(a) <= int(ipaddress.IPv6Address("::ffff:0:0")) <= int(b))):
+                raise ValueError("Mapped IPv4 aliases are not country ranges")
             version = a.version
             if int(a) <= last.get(version, -1):
                 raise ValueError("Unsorted or overlapping country ranges")
@@ -87,7 +92,8 @@ class CountryTable:
                 starts[version].append(int(a))
                 ranges[version].append((int(a), int(b), country))
                 counts[country] += 1
-                if sum(counts.values()) > MAX_RANGES:
+                retained += 1
+                if retained > MAX_RANGES:
                     raise ValueError("Too many retained ranges")
         if set(counts) != countries or set(last) != {4, 6}:
             raise ValueError("Incomplete country source")

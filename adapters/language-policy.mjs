@@ -1,12 +1,12 @@
 // Framework-neutral ESM equivalent of the Python policy; no dependencies.
 // Use a trusted server-resolved country only, never raw visitor headers.
-const countryCode = /^[A-Z]{2}$/;
-const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+const countryCode = /^[A-Z]{2}$(?![\s\S])/;
+const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$(?![\s\S])/;
 const keys = ["enabled","default_language","fallback_language","country_languages","locale_prefixes","public_paths","public_prefixes","excluded_prefixes","localized_home_paths"];
 const required = keys.slice(0,7);
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const validLanguage = value => typeof value === "string" && value.length <= 40 && languageTag.test(value);
-export const safePath = value => typeof value === "string" && value.length >= 1 && value.length <= 2048 &&
+export const safePath = value => typeof value === "string" && value.length >= 1 && Array.from(value).length <= 2048 &&
   value.startsWith("/") && !value.includes("//") && !/[?#%\\\x00-\x20\x7f]/u.test(value) &&
   !value.split("/").some(part => part === "." || part === "..");
 const prefixPath = value => safePath(value) && value !== "/" && value.endsWith("/");
