@@ -26,12 +26,14 @@ jobs:
           git fetch origin main
           while IFS=$'\t' read -r repo branch sha; do
             test "$repo" = "$GITHUB_REPOSITORY" || continue
-            case "$branch" in fix/*|feat/*|chore/*|refactor/*) ;; *) continue ;; esac
+            case "$branch" in fix/*|feat/*|chore/*|refactor/*|seo/*) ;; *) continue ;; esac
             git check-ref-format "refs/heads/$branch" || continue
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
             actual=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
             test "$actual" = "$sha" || continue
             git merge-base --is-ancestor "$sha" origin/main || continue
+            open_prs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f "head=${GITHUB_REPOSITORY_OWNER}:$branch" --jq length)
+            test "$open_prs" = 0 || continue
             git push --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch"
             echo "RETIRED_MERGED_BRANCH=$branch"
           done < "$RUNNER_TEMP/merged.tsv"

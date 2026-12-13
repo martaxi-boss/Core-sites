@@ -11,6 +11,7 @@ from .baseline import load_baseline
 from .gsc import compare_periods, load_csv, query_overlaps, validate_windows
 from .indexing import review_indexing
 from .page_metrics import review_pages
+from .property_performance import load_property_performance
 from zipfile import BadZipFile
 from .planner import markdown, plan
 from .privacy import redact_report
@@ -52,18 +53,20 @@ def main() -> int:
     p.add_argument("--page-export", help="LOCAL ordinary Search Console Pages CSV or export ZIP")
     p.add_argument("--page-export-scope", help="Owner-declared dates, search type, country and device filters")
     p.add_argument("--indexing-examples-json", help="LOCAL owner-observed GSC indexing reasons and example URLs")
+    p.add_argument("--property-performance-json", help="LOCAL finalized comparable property-level Search Console totals")
     p.add_argument("--private-out", help="NEW private directory outside checkout and public output; raw local evidence")
     args = p.parse_args()
     private_args = (args.gsc_dir, args.previous_gsc_dir, args.current_window,
                     args.previous_window, args.private_out, args.baseline_json,
-                    args.page_export, args.page_export_scope, args.indexing_examples_json)
+                    args.page_export, args.page_export_scope, args.indexing_examples_json,
+                    args.property_performance_json)
     if any(private_args) and os.getenv("GITHUB_ACTIONS", "").lower() == "true":
         p.error("Private GSC exports must never be read in public GitHub Actions artifacts")
     comparison_args = (args.previous_gsc_dir, args.current_window, args.previous_window)
     if any(comparison_args) and not (all(comparison_args) and args.gsc_dir and args.private_out):
         p.error("Comparison needs both exports, both windows and --private-out")
     if args.private_out and not (args.gsc_dir or args.baseline_json or args.page_export
-                                 or args.indexing_examples_json):
+                                 or args.indexing_examples_json or args.property_performance_json):
         p.error("--private-out requires private search evidence")
     if bool(args.page_export) != bool(args.page_export_scope) or (args.page_export and not args.private_out):
         p.error("--page-export requires --page-export-scope and --private-out")
@@ -71,6 +74,8 @@ def main() -> int:
         p.error("--baseline-json requires --private-out")
     if args.indexing_examples_json and not args.private_out:
         p.error("--indexing-examples-json requires --private-out")
+    if args.property_performance_json and not args.private_out:
+        p.error("--property-performance-json requires --private-out")
     if all(comparison_args):
         try:
             validate_windows(args.current_window, args.previous_window)
@@ -89,6 +94,15 @@ def main() -> int:
             baseline = load_baseline(Path(args.baseline_json), sites["sites"][0])
         except (ValueError, KeyError, TypeError, AttributeError, OSError):
             p.error("Invalid or unavailable private baseline")
+    property_performance = None
+    if args.property_performance_json:
+        if len(sites["sites"]) != 1:
+            p.error("Property performance requires a single-site configuration")
+        try:
+            property_performance = load_property_performance(
+                Path(args.property_performance_json), sites["sites"][0])
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError):
+            p.error("Invalid or unavailable private property performance")
     out = Path(args.out)
     private = None
     if args.private_out:
@@ -134,7 +148,8 @@ def main() -> int:
             json.dumps(redact_report(growth), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (out / (site["id"] + ".growth.md")).write_text(markdown(growth, public=True), encoding="utf-8")
         if private is not None and (rows is not None or baseline is not None
-                                    or page_review is not None or indexing_review is not None):
+                                    or page_review is not None or indexing_review is not None
+                                    or property_performance is not None):
             sample = {page["url"] for page in audit.get("page_signals", [])}
             review = {
                 "plan": growth,
@@ -147,6 +162,8 @@ def main() -> int:
                 review["page_export_review"] = page_review
             if indexing_review is not None:
                 review["indexing_examples_review"] = indexing_review
+            if property_performance is not None:
+                review["property_performance_review"] = property_performance
             if args.previous_gsc_dir:
                 path = Path(args.previous_gsc_dir) / (site["id"] + ".csv")
                 if not path.exists():
@@ -171,6 +188,8 @@ def main() -> int:
             print(f"{site['id']}: private Pages export accepted; not a joint search export")
         if indexing_review is not None:
             print(f"{site['id']}: private indexing examples accepted; not a live Google index status")
+        if property_performance is not None:
+            print(f"{site['id']}: private property performance accepted; aggregation kept separate")
         if rows is not None:
             print(f"{site['id']}: GSC evaluated locally; public JSON and Markdown are redacted")
         else:
