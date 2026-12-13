@@ -50,3 +50,64 @@ O argumento opcional `--indexing-examples-json` exige `--private-out`, um único
 ```
 
 `site_changed_on` é opcional e deve ser fornecido apenas quando houver uma alteração importante confirmada. `updated_on` é a data mostrada no relatório de indexação, que pode ser anterior a `captured_on`. `reported_count` é a contagem daquele motivo no relatório; `example_urls` é apenas a amostra visível, nunca um inventário completo. O Core devolve as URLs que coincidem exatamente com o sitemap auditado e as que estão fora dele, sem classificar automaticamente estas últimas como erro. Não visita essas URLs, não pede indexação e não publica o relatório privado.
+
+## Comparação privada de desempenho da propriedade
+
+`--property-performance-json` aceita um ficheiro local preparado pelo proprietário e exige um único site e `--private-out`. Usa janelas consecutivas completas de 7 ou 28 dias, com o mesmo tipo de pesquisa, país (ISO alfa-3 em minúsculas ou `all`) e dispositivo (`all`, `desktop`, `mobile`, `tablet`). O proprietário confirma a data até à qual os dados estão finalizados. Exemplo fictício:
+
+```json
+{
+  "schema_version": 1,
+  "site": "example-site",
+  "property": "sc-domain:example.invalid",
+  "source": "owner_search_console_property_performance",
+  "captured_on": "2026-01-17",
+  "finalized_through": "2026-01-14",
+  "scope": {
+    "search_type": "web",
+    "country": "all",
+    "device": "all"
+  },
+  "current": {
+    "window": "2026-01-08:2026-01-14",
+    "aggregation": "byProperty",
+    "scope": {
+      "search_type": "web",
+      "country": "all",
+      "device": "all"
+    },
+    "metrics": {
+      "clicks": 2,
+      "impressions": 70,
+      "position": 11.5
+    },
+    "page_rows_sum": {
+      "window": "2026-01-08:2026-01-14",
+      "aggregation": "byPage",
+      "scope": {
+        "search_type": "web",
+        "country": "all",
+        "device": "all"
+      },
+      "clicks": 6,
+      "impressions": 81
+    }
+  },
+  "previous": {
+    "window": "2026-01-01:2026-01-07",
+    "aggregation": "byProperty",
+    "scope": {
+      "search_type": "web",
+      "country": "all",
+      "device": "all"
+    },
+    "metrics": {
+      "clicks": 0,
+      "impressions": 40,
+      "position": 15
+    }
+  }
+}
+```
+
+O total da propriedade mantém-se separado de `page_rows_sum` (soma fornecida da tabela por página) e de `daily_property_sum` (soma diária da propriedade, opcional, mesmo formato com `aggregation: byProperty`). A diferença da tabela por página é informativa, não prova um erro no Google. Uma divergência da soma diária da propriedade requer rever cobertura e filtros. O Core recalcula CTR a partir dos totais e não calcula variação percentual quando o denominador anterior é zero. Posição é `null` quando não há impressões. As observações opcionais ausentes não são zero. O resultado detalhado não entra em relatórios públicos nem é aceite em GitHub Actions. Não inferir consultas, visitas, vendas ou cobertura de indexação a partir destes totais. Ver [agregação na API Search Console](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data).
