@@ -9,8 +9,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from .gsc import GscRow, page_opportunities
-from .profiles import locale_for, preferred_order
+from .gsc import GscRow, country_key, page_opportunities
+from .profiles import editorial_in_scope, locale_for, preferred_order
 
 LEVELS = {"critical": "P0", "important": "P1", "opportunity": "P2"}
 SORT = {"P0": 0, "P1": 1, "P2": 2}
@@ -44,6 +44,8 @@ def suggest_internal_source(target: dict, pages: list[dict], site: dict | None =
     locale = locale_for(target_url, site)
     possibilities = []
     for p in pages:
+        if not editorial_in_scope(p["url"], site):
+            continue
         if (p["url"] == target_url or target_url in p.get("outbound_internal", [])
                 or (normalized_target and editorial_path(p["url"]) == normalized_target)):
             # Never recommend linking alternate-locale or legacy paths of the same page.
@@ -95,9 +97,12 @@ def technical_queue(report: dict, limit: int = 8) -> list[dict]:
 def commercial_briefs(report: dict, site: dict, gsc_rows: list[GscRow] | None = None,
                       limit: int = 2) -> list[dict]:
     """Two bounded editorial brief suggestions per site, not invented articles."""
-    pages = report.get("page_signals", [])
+    pages = [p for p in report.get("page_signals", []) if editorial_in_scope(p["url"], site)]
     by_url = {p["url"]: p for p in pages}
-    ideas = list(report.get("growth_opportunities", []))
+    ideas = [item for item in report.get("growth_opportunities", []) if item.get("url") in by_url]
+    country = site.get("gsc_country")
+    if country and gsc_rows is not None:
+        gsc_rows = [row for row in gsc_rows if row.country and country_key(row.country) == country_key(country)]
     focus = site.get("focus_path_contains", [])
     commercial_urls = {url for url in by_url if any(part in urlsplit(url).path for part in focus)}
     gsc = page_opportunities(
@@ -217,6 +222,11 @@ def plan(report: dict, site: dict, gsc_rows: list[GscRow] | None = None,
                        if gsc_rows is None else
                        "CSV rows may be truncated or anonymized; cannot infer total traffic, rank uplift or causality.",
         },
+        "editorial_scope": {
+            "country_filter": site.get("gsc_country"),
+            "path_prefixes": site.get("editorial_path_prefixes"),
+            "technical_coverage": "all_audited_public_pages",
+        },
         "priority_queue": queue,
         "briefs": briefs,
         "guardrails": {
@@ -238,6 +248,11 @@ def markdown(result: dict, public: bool = True) -> str:
         f"Search Console: {'dados de exportação fornecidos (privados)' if result['gsc']['status'] == 'provided_export' else 'não ligado neste job'}.",
         "", "## Prioridades propostas (não publicadas)", "",
     ]
+    scope = result.get("editorial_scope", {})
+    if scope.get("country_filter") or scope.get("path_prefixes"):
+        country = scope.get("country_filter") or "sem filtro por país"
+        prefixes = ", ".join(scope.get("path_prefixes") or []) or "todas as rotas"
+        lines[6:6] = [f"Âmbito editorial: {country}; {prefixes}. Auditoria técnica integral da amostra.", ""]
     for task in result["priority_queue"][:10]:
         lines.append(
             f"- **{task['priority']} / {task['kind']}** [{task['url']}]({task['url']}): "
