@@ -61,7 +61,11 @@
             "x-default": "https://shop.example.invalid/catalog/"
           }
         ]
-      }
+      },
+      "gsc_country": "gbr",
+      "editorial_path_prefixes": [
+        "/en/"
+      ]
     },
     {
       "id": "example-publication",

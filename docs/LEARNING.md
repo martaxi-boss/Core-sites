@@ -15,3 +15,7 @@
 - Uma atualização do motor deve ser testada com perfis fictícios distintos, versionada e adotada pelo consumidor somente após validação. Nunca copiar configurações ou credenciais de um consumidor para outro.
 
 Registos operacionais específicos foram retirados da árvore ativa. O histórico Git permanece disponível para recuperação autorizada.
+
+## Foco geográfico progressivo (2026-12-13)
+
+Uma preferência de ordenação de rotas não garante um mercado ativo: os sinais GSC mais fortes podiam selecionar páginas de outros idiomas. A allowlist editorial opt-in e a filtragem explícita de país evitam dispersar propostas; páginas de mercados preparados continuam auditáveis. Sem alteração automática de sites, sem exclusão geográfica no motor de pesquisa e sem promessa de melhoria de ranking. Testar com domínios e métricas sintéticos, mantendo a configuração de cada consumidor fora deste repositório.

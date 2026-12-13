@@ -9,6 +9,8 @@ O JSON fornecido pelo consumidor contém `sites`, com 1 a 8 entradas. Cada entra
 | focus_path_contains | Segmentos comerciais/editoriais a rever. |
 | category_path_prefixes | Prioridade opcional de categorias. |
 | preferred_path_prefixes | Ordem preferida para sugestões, sem preferência geográfica implícita. |
+| editorial_path_prefixes | Lista opcional e estrita de diretórios públicos elegíveis para briefings e sugestões de ligações editoriais, por exemplo `/en/`. Sem fallback para outros idiomas. Não restringe sitemap, rastreamento, indexação, auditoria técnica ou revisão de preços. Omitir para manter todas as rotas elegíveis. |
+| gsc_country | País ativo para análise de pesquisa conjunta e totais da propriedade (preferir ISO alfa-3 minúsculo, por exemplo `gbr`). Linhas de outros países ou sem país não alimentam briefings. Não é uma configuração do Google nem um bloqueio geográfico. |
 | locale_prefixes | Prefixo de rota → idioma BCP47 aproximado, por exemplo /en/ → en. |
 | excluded_path_prefixes | Rotas privadas, de compra ou outras que nunca devem ser rastreadas. |
 | gsc_profile | early_site para sinais iniciais; a escolha pertence ao consumidor. |
@@ -111,3 +113,7 @@ O argumento opcional `--indexing-examples-json` exige `--private-out`, um único
 ```
 
 O total da propriedade mantém-se separado de `page_rows_sum` (soma fornecida da tabela por página) e de `daily_property_sum` (soma diária da propriedade, opcional, mesmo formato com `aggregation: byProperty`). A diferença da tabela por página é informativa, não prova um erro no Google. Uma divergência da soma diária da propriedade requer rever cobertura e filtros. O Core recalcula CTR a partir dos totais e não calcula variação percentual quando o denominador anterior é zero. Posição é `null` quando não há impressões. As observações opcionais ausentes não são zero. O resultado detalhado não entra em relatórios públicos nem é aceite em GitHub Actions. Não inferir consultas, visitas, vendas ou cobertura de indexação a partir destes totais. Ver [agregação na API Search Console](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data).
+
+## Expansão geográfica por etapas
+
+O consumidor pode combinar `gsc_country`, `editorial_path_prefixes` e `preferred_path_prefixes` para investir num mercado de cada vez sem retirar do índice as versões já preparadas. Manter as verificações técnicas e hreflang completas; mudar o país e os prefixos apenas por decisão explícita do proprietário. Comparar janelas equivalentes de 7/28 dias no mesmo país; relatórios por página sem dimensão país não comprovam a localização. Não inferir procura ou vendas de impressões noutros países. Nenhum destes campos altera resultados de pesquisa, IP, robots ou páginas publicadas automaticamente.

@@ -55,6 +55,12 @@ def preferred_order(url, site):
     return next((i for i, p in enumerate(prefixes) if path.startswith(p)), len(prefixes))
 
 
+def editorial_in_scope(url, site):
+    """An opt-in editorial allowlist, independent of crawl/index coverage."""
+    prefixes = site.get("editorial_path_prefixes")
+    return prefixes is None or any(urlsplit(url).path.startswith(p) for p in prefixes)
+
+
 def sitemap_policy(site):
     home = site["home"].rstrip("/")
     primary = canonical_url(site["sitemap"], home)
@@ -93,6 +99,12 @@ def validate_site(site, require_sitemap=True):
     for key in ("focus_path_contains", "preferred_path_prefixes", "category_path_prefixes",
                 "excluded_path_prefixes"):
         path_prefixes(site.get(key, []))
+    if "editorial_path_prefixes" in site:
+        prefixes = path_prefixes(site["editorial_path_prefixes"])
+        if (not prefixes or len(set(prefixes)) != len(prefixes)
+                or any(p == "/" or not p.endswith("/") or "//" in p
+                       or any(part in (".", "..") for part in p.split("/")) for p in prefixes)):
+            raise ValueError("Editorial scope requires distinct explicit directory prefixes")
     if "pagination" in site:
         pagination = site["pagination"]
         if not isinstance(pagination, dict) or set(pagination) != {"paths", "query_parameter", "max_pages"}:
