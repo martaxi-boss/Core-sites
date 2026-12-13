@@ -126,6 +126,9 @@ def validate_site(site, require_sitemap=True):
            or not re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", v)
            for p, v in locales.items()):
         raise ValueError("Invalid locale prefix or language")
+    if "language_routing" in site:
+        from .language_policy import validate_language_routing
+        validate_language_routing(site["language_routing"])
     cards = site.get("commercial_cards")
     if cards is not None:
         if not isinstance(cards, dict) or not path_prefixes(cards.get("path_prefixes", [])):

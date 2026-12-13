@@ -1,0 +1,252 @@
+{
+  "policy": {
+    "enabled": true,
+    "default_language": "en",
+    "fallback_language": "en",
+    "country_languages": {
+      "GB": "en",
+      "CA": "fr",
+      "IT": "it"
+    },
+    "locale_prefixes": {
+      "/en/": "en",
+      "/fr/": "fr",
+      "/it/": "it"
+    },
+    "public_paths": [
+      "/",
+      "/catalog"
+    ],
+    "public_prefixes": [
+      "/items/"
+    ],
+    "excluded_prefixes": [
+      "/items/private/",
+      "/account/"
+    ],
+    "localized_home_paths": {
+      "/fr/": "/fr/accueil"
+    }
+  },
+  "cases": [
+    [
+      "/",
+      "CA",
+      "fr",
+      "geo",
+      null,
+      "/",
+      "private, no-store"
+    ],
+    [
+      "/catalog",
+      "IT",
+      "it",
+      "geo",
+      null,
+      "/catalog",
+      "private, no-store"
+    ],
+    [
+      "/items/sample",
+      "GB",
+      "en",
+      "geo",
+      null,
+      "/items/sample",
+      "private, no-store"
+    ],
+    [
+      "/items/sample",
+      "JP",
+      "en",
+      "geo",
+      null,
+      "/items/sample",
+      "private, no-store"
+    ],
+    [
+      "/",
+      "ca",
+      "en",
+      "geo",
+      null,
+      "/",
+      "private, no-store"
+    ],
+    [
+      "/",
+      null,
+      "en",
+      "geo",
+      null,
+      "/",
+      "private, no-store"
+    ],
+    [
+      "/fr/accueil",
+      "GB",
+      "fr",
+      "explicit",
+      "/fr/",
+      "/",
+      "private, no-store"
+    ],
+    [
+      "/fr/items/sample",
+      "IT",
+      "fr",
+      "explicit",
+      "/fr/",
+      "/items/sample",
+      "private, no-store"
+    ],
+    [
+      "/it/catalog",
+      "CA",
+      "it",
+      "explicit",
+      "/it/",
+      "/catalog",
+      "private, no-store"
+    ],
+    [
+      "/en/",
+      "CA",
+      "en",
+      "explicit",
+      "/en/",
+      "/",
+      "private, no-store"
+    ],
+    [
+      "/account/",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/fr/account/",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/items/private",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/fr/items/private/secret",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "//external.invalid/items/",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/items/%2e%2e/account",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/items/../account",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/items/a?query=x",
+      "CA",
+      null,
+      "unmanaged",
+      null,
+      null,
+      null
+    ],
+    [
+      "/fr/items/sample",
+      "GB",
+      "fr",
+      "explicit",
+      "/fr/",
+      "/items/sample",
+      null,
+      false
+    ],
+    [
+      "/items/sample",
+      "CA",
+      "en",
+      "default",
+      null,
+      "/items/sample",
+      null,
+      false
+    ]
+  ],
+  "paths": [
+    [
+      "/fr/",
+      "/",
+      "/fr/accueil"
+    ],
+    [
+      "/it/",
+      "/items/sample",
+      "/it/items/sample"
+    ],
+    [
+      "/en/",
+      "/items/private/x",
+      "/items/private/x"
+    ],
+    [
+      "/fr/",
+      "/account/",
+      "/account/"
+    ],
+    [
+      "/fr/",
+      "https://external.invalid/",
+      "https://external.invalid/"
+    ],
+    [
+      "/xx/",
+      "/",
+      "/"
+    ],
+    [
+      "/fr/",
+      "/items/../x",
+      "/items/../x"
+    ]
+  ]
+}

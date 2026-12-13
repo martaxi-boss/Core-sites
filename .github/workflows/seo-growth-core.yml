@@ -27,6 +27,8 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Validate the same offline language routing contract in JavaScript
+        run: node tests/language-policy.test.mjs
       - name: Verify the external configuration contract and clean tree
         run: |
           python -c "from growth_engine.profiles import load_config; assert len(load_config('examples/site-config.example.json')) == 2"

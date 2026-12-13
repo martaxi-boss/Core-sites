@@ -9,6 +9,7 @@
 - Auditoria comercial opcional de cartões com um contrato de atributos HTML, moeda, rotas e âmbito definidos pelo consumidor; não abre os links de compra.
 - Planeamento editorial e prioridades baseados em evidência, sem publicação automática ou tráfego artificial.
 - Importação privada de dados Search Console; comparação de períodos consecutivos de 7/28 dias e análise de sobreposição apenas em linhas comparáveis. Ausência de dados não significa zero. A auditoria HTTP não comprova indexação, posições ou vendas.
+- Política opcional de idioma por país do IP, com adaptadores Python e JavaScript, resolução local e rotas explícitas; [contrato independente](docs/LANGUAGE_ROUTING.md). Não instala bases geográficas ou traduções nem altera sites automaticamente.
 - Higiene do próprio Core, testes isolados com dados fictícios e manutenção de histórico de recuperação.
 
 ## Integração independente
