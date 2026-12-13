@@ -8,6 +8,13 @@ const view=(r=record,lang="en",o=overlay,site="example",engine="fixture-v1",p=pr
 assert.equal(view().language,"en");
 assert.equal(view().text.description,"en Medição 12.5 cm; peça ٣ mm.");
 assert.equal(view(record,"fr").language,"pt-PT");
+const flagged=structuredClone(overlay);
+flagged.reviewRequired.push([record.id,"en"]);
+assert.equal(view(record,"en",flagged).language,"pt-PT");
+const malformed=structuredClone(overlay);
+malformed.reviewRequired=null;
+assert.equal(view(record,"en",malformed).language,"pt-PT");
+assert.throws(()=>validateContentLocalization({...profile,fields:{"title\u2028":100}}));
 assert.equal(view(record,"en",overlay,"other").language,"pt-PT");
 assert.equal(view(record,"en",overlay,"example","new-engine").language,"pt-PT");
 assert.equal(view({...record,text:{...record.text,description:"Changed 12,5 cm; peça ٣ mm."}}).language,"pt-PT");

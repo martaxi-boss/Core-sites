@@ -2,16 +2,16 @@
 import {createHash} from "node:crypto";
 const own=(o,k)=>Object.hasOwn(o,k);
 const record=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
-const keys=(v,expected)=>record(v)&&Object.keys(v).sort().join("|")===[...expected].sort().join("|");
-const full=(re,v)=>typeof v==="string"&&re.test(v);
+const keys=(v,expected)=>record(v)&&Object.keys(v).length===expected.length&&expected.every(k=>own(v,k));
+const full=(re,v)=>typeof v==="string"&&v.match(re)?.[0]===v;
 const siteRe=/^[a-z0-9][a-z0-9-]{0,39}$/;
 const idRe=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const engineRe=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/;
 const languageRe=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const forbidden=new Set("id url uri href link affiliate tracking image price currency stock sku brand supplier seller inventory availability secret token password credential checkout payment email ip phone prototype constructor".split(" "));
-const tag=v=>typeof v==="string"&&v.length<=40&&languageRe.test(v)&&!/[\r\n]/.test(v);
-const field=v=>full(/^[a-z][a-z0-9_]{0,39}$/,v)&&!/[\r\n]/.test(v)&&!v.split("_").some(x=>forbidden.has(x));
-const exact=(re,v)=>full(re,v)&&!/[\r\n]/.test(v);
+const tag=v=>full(languageRe,v)&&v.length<=40;
+const field=v=>full(/^[a-z][a-z0-9_]{0,39}$/,v)&&!v.split("_").some(x=>forbidden.has(x));
+const exact=full;
 const invalidText=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f<>]/;
 function hasLoneSurrogate(value){
  for(let i=0;i<value.length;i++){
@@ -58,6 +58,16 @@ function validPair(p,r,pair){
   &&JSON.stringify(nums(r.text[k]))===JSON.stringify(nums(pair[k]))
   &&r.protected.every(term=>!r.text[k].includes(term)||pair[k].includes(term)));
 }
+function reviewKeys(p,overlay){
+ const list=overlay.reviewRequired;
+ if(!Array.isArray(list)||list.length>12000)return null;
+ const result=new Set();
+ for(const item of list){
+  if(!Array.isArray(item)||item.length!==2||!exact(idRe,item[0])||!p.target_languages.includes(item[1]))return null;
+  result.add(JSON.stringify(item));
+ }
+ return result.size===list.length?result:null;
+}
 export function localizeContent(p,site,engine,r,language,overlay){
  validateContentLocalization(p);validateRecord(p,r);
  if(!exact(siteRe,site)||!exact(engineRe,engine))throw Error("Invalid localization context");
@@ -65,6 +75,8 @@ export function localizeContent(p,site,engine,r,language,overlay){
  if(p.mode!=="translated_overlay"||!p.target_languages.includes(language)||!record(overlay)
     ||overlay.schema!==1||overlay.site!==site||overlay.engine!==engine||overlay.profileHash!==profileHash(p)
     ||!record(overlay.entries)||!own(overlay.entries,r.id))return original;
+ const reviews=reviewKeys(p,overlay);
+ if(reviews===null||reviews.has(JSON.stringify([r.id,language])))return original;
  const row=overlay.entries[r.id];
  if(!record(row)||row.sourceHash!==sourceHash(p,r)||!record(row.translations)||!own(row.translations,language))return original;
  const pair=row.translations[language];

@@ -135,11 +135,25 @@ def valid_pair(profile, record, pair):
     return True
 
 
+def _review_keys(profile, overlay):
+    values = overlay.get("reviewRequired")
+    if not isinstance(values, list) or len(values) > 12000:
+        return None
+    result = set()
+    for item in values:
+        if (not isinstance(item, list) or len(item) != 2 or not _match(ID, item[0])
+                or item[1] not in profile["target_languages"]):
+            return None
+        result.add(tuple(item))
+    return result if len(result) == len(values) else None
+
+
 def _compatible(profile, site, engine, overlay):
     return (isinstance(overlay, dict) and type(overlay.get("schema")) is int
             and overlay["schema"] == SCHEMA and overlay.get("site") == site
             and overlay.get("engine") == engine and overlay.get("profileHash") == profile_hash(profile)
-            and isinstance(overlay.get("entries"), dict))
+            and isinstance(overlay.get("entries"), dict)
+            and _review_keys(profile, overlay) is not None)
 
 
 def _validate_context(profile, site, engine):
@@ -167,6 +181,7 @@ def reconcile(profile, site, engine, records, previous, translate, *,
 
     compatible = _compatible(profile, site, engine, previous)
     old = previous["entries"] if compatible else {}
+    flagged = _review_keys(profile, previous) if compatible else set()
     entries, pending = {}, []
     reused = 0
     for record in records:
@@ -179,7 +194,7 @@ def reconcile(profile, site, engine, records, previous, translate, *,
         translations = {}
         for lang in profile["target_languages"]:
             pair = cached.get(lang)
-            if valid_pair(profile, record, pair):
+            if (rid, lang) not in flagged and valid_pair(profile, record, pair):
                 translations[lang] = dict(pair)
                 reused += 1
             else:
@@ -255,6 +270,8 @@ def localize_content(profile, site, engine, record, language, overlay):
     original = {"text": dict(record["text"]), "language": profile["source_language"]}
     if (profile["mode"] != "translated_overlay" or language not in profile["target_languages"]
             or not _compatible(profile, site, engine, overlay)):
+        return original
+    if (record["id"], language) in _review_keys(profile, overlay):
         return original
     row = overlay["entries"].get(record["id"])
     if not isinstance(row, dict) or row.get("sourceHash") != source_hash(profile, record):

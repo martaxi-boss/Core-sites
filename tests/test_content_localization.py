@@ -77,6 +77,19 @@ class LocalizationTests(unittest.TestCase):
         cache["entries"]["1"]["translations"]["de"]["name"]="Other"
         self.assertEqual(localize_content(self.profile,SITE,ENGINE,source,"de",cache)["language"],"pt-PT")
 
+    def test_review_flag_cannot_be_bypassed_by_cached_pair(self):
+        source=item(1)
+        cache,_=self.reconcile([source])
+        cache["reviewRequired"]=[["1","en"]]
+        self.assertEqual(localize_content(self.profile,SITE,ENGINE,source,"en",cache)["language"],"pt-PT")
+        before=self.calls
+        cache, report=self.reconcile([source],cache,max_attempts=1)
+        self.assertEqual(report["reused"],3)
+        self.assertEqual(self.calls,before+2)
+        self.assertEqual(cache["reviewRequired"],[])
+        cache["reviewRequired"]=[["1","unknown"]]
+        self.assertEqual(localize_content(self.profile,SITE,ENGINE,source,"en",cache)["language"],"pt-PT")
+
     def test_config_projection_and_curated_labels(self):
         path=Path(__file__).resolve().parents[1]/"examples/site-config.example.json"
         self.assertEqual(len(load_config(path)),2)
