@@ -13,6 +13,7 @@ O JSON fornecido pelo consumidor contém `sites`, com 1 a 8 entradas. Cada entra
 | gsc_country | País ativo para análise de pesquisa conjunta e totais da propriedade (preferir ISO alfa-3 minúsculo, por exemplo `gbr`). Linhas de outros países ou sem país não alimentam briefings. Não é uma configuração do Google nem um bloqueio geográfico. |
 | locale_prefixes | Prefixo de rota → idioma BCP47 aproximado, por exemplo /en/ → en. |
 | language_routing | Política opcional de idioma da interface por país de IP confiável, independente de SEO. Ver [contrato e adaptadores](LANGUAGE_ROUTING.md). Omitir para manter o comportamento anterior. |
+| content_localization | Opt-in para preservar conteúdo original ou usar overlay incremental de texto. [Contrato, atualização e adaptadores](CONTENT_LOCALIZATION.md). Omitir para preservar o comportamento existente. |
 | excluded_path_prefixes | Rotas privadas, de compra ou outras que nunca devem ser rastreadas. |
 | gsc_profile | early_site para sinais iniciais; a escolha pertence ao consumidor. |
 | gsc_property | Propriedade esperada, quando a omissão baseada no domínio não é adequada. |

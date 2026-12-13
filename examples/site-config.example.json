@@ -93,6 +93,18 @@
         "localized_home_paths": {
           "/fr/": "/fr/accueil"
         }
+      },
+      "content_localization": {
+        "mode": "translated_overlay",
+        "source_language": "en",
+        "target_languages": [
+          "fr"
+        ],
+        "fields": {
+          "title": 500,
+          "description": 12000
+        },
+        "max_items": 300
       }
     },
     {
@@ -109,7 +121,19 @@
       },
       "excluded_path_prefixes": [
         "/account/"
-      ]
+      ],
+      "content_localization": {
+        "mode": "preserve_source",
+        "source_language": "de",
+        "target_languages": [
+          "it"
+        ],
+        "fields": {
+          "title": 500,
+          "summary": 4000
+        },
+        "max_items": 200
+      }
     }
   ]
 }

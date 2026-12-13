@@ -129,6 +129,9 @@ def validate_site(site, require_sitemap=True):
     if "language_routing" in site:
         from .language_policy import validate_language_routing
         validate_language_routing(site["language_routing"])
+    if "content_localization" in site:
+        from .content_localization import validate_content_localization
+        validate_content_localization(site["content_localization"])
     cards = site.get("commercial_cards")
     if cards is not None:
         if not isinstance(cards, dict) or not path_prefixes(cards.get("path_prefixes", [])):

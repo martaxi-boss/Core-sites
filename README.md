@@ -10,6 +10,7 @@
 - Planeamento editorial e prioridades baseados em evidência, sem publicação automática ou tráfego artificial.
 - Importação privada de dados Search Console; comparação de períodos consecutivos de 7/28 dias e análise de sobreposição apenas em linhas comparáveis. Ausência de dados não significa zero. A auditoria HTTP não comprova indexação, posições ou vendas.
 - Política opcional de idioma por país do IP, com adaptadores Python e JavaScript, resolução local e rotas explícitas; [contrato independente](docs/LANGUAGE_ROUTING.md). Não instala bases geográficas ou traduções nem altera sites automaticamente.
+- Pacote opcional de localização de conteúdos: dicionário de interface revisto, projeção de campos de texto, cache por versão, atualização incremental local, leitor Python/Node e fallback seguro. [Integração universal](docs/CONTENT_LOCALIZATION.md); não inclui modelos, catálogo, fornecedor ou instalação automática.
 - Higiene do próprio Core, testes isolados com dados fictícios e manutenção de histórico de recuperação.
 
 ## Integração independente
@@ -28,7 +29,7 @@ python3 -m growth_engine.cli --config /caminho/externo/site.json --audit-dir /ca
 python3 -m growth_engine.live_seo_qa --config /caminho/externo/site.json --out /caminho/externo/reports
 ```
 
-O motor usa a biblioteca padrão Python. Sem serviços residentes nem dependências de execução pagas. O CI deste repositório é offline e não acede a sites reais. O consumidor decide quando executar auditorias de produção e guarda os resultados no seu próprio contexto.
+O motor usa a biblioteca padrão Python. Sem serviços residentes nem dependências de execução pagas. O adaptador opcional de atualização de conteúdos escreve apenas o sidecar local expressamente escolhido pelo consumidor; não é ativado por auditorias. O CI deste repositório é offline e não acede a sites reais. O consumidor decide quando executar auditorias de produção e guarda os resultados no seu próprio contexto.
 
 ## Dados privados opcionais
 
@@ -46,4 +47,4 @@ Para mudanças de catálogo ou estrutura, `--indexing-examples-json` compara exe
 
 Aplicar ao motor somente aprendizagens generalizáveis, comprovadas e cobertas por regressões. Regras específicas ficam nos consumidores. Testar antes de integrar, verificar a revisão exata, retirar branches já integradas e manter versões recuperáveis sem reescrever histórico. Remover documentação operacional obsoleta e nunca transportar segredos, tráfego, catálogos ou relatórios privados.
 
-Consultar [aprendizagens reutilizáveis](docs/LEARNING.md) e [roteiro](docs/ROADMAP.md). O motor é de leitura e proposta: não modifica sites, não envia visitas sintéticas, não publica conteúdos ou dados privados, não promete ranking nem vendas.
+Consultar [aprendizagens reutilizáveis](docs/LEARNING.md) e [roteiro](docs/ROADMAP.md). O motor de auditoria é de leitura e proposta: não modifica sites, não envia visitas sintéticas, não publica conteúdos ou dados privados, não promete ranking nem vendas. O módulo opcional de atualização local só é chamado explicitamente pelo consumidor, fora das auditorias.
