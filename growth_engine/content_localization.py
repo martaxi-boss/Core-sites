@@ -7,6 +7,7 @@ Structural checks do not prove semantic quality or a licence to publish.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -162,17 +163,42 @@ def _validate_context(profile, site, engine):
         raise ValueError("Invalid localization namespace or engine revision")
 
 
+def _accepted_pair(profile, record, pair, language, accept_pair):
+    """Optional consumer checks can only narrow the built-in acceptance."""
+    if not valid_pair(profile, record, pair):
+        return False
+    if accept_pair is None:
+        return True
+    try:
+        # Never let a consumer callback mutate a source or cached record.
+        return accept_pair(copy.deepcopy(record), dict(pair), language) is True
+    except Exception:
+        return False
+
+
 def reconcile(profile, site, engine, records, previous, translate, *,
-              max_attempts=24, can_continue=lambda: True):
+              max_attempts=24, can_continue=lambda: True,
+              translate_record=None, accept_pair=None):
     """Reuse unchanged pairs and rotate incomplete work without blocking source.
 
     An empty snapshot is accepted only when the consumer has independently
     certified it as authoritative (the file helper requires complete=true).
     translate(text, source_language, target_language) -> exactly
-    {"text": str, "review_required": bool}. The adapter must be locally
-    approved before use; no model is provided or authorized by this function.
+    {"text": str, "review_required": bool}. Alternatively supply translate=None
+    and translate_record(projected_record, source_language, target_language)
+    returning {"text": {field: str}, "review_required": bool}. This gives an
+    approved local adapter the protected terms and field context without
+    exposing commercial data or forcing ambiguous text-to-record lookups.
+    accept_pair(projected_record, pair, target_language) -> bool can only
+    narrow built-in validation, including cache reuse. Use an immutable
+    engine revision that also identifies the adapter and acceptance policy.
     """
     _validate_context(profile, site, engine)
+    if ((translate_record is None and not callable(translate))
+            or (translate_record is not None and
+                (translate is not None or not callable(translate_record)))
+            or (accept_pair is not None and not callable(accept_pair))):
+        raise ValueError("Invalid local translation adapter")
     snapshot_hash(profile, records)
     if type(max_attempts) is not int or not 1 <= max_attempts <= 12000:
         raise ValueError("Invalid localization attempt limit")
@@ -194,7 +220,7 @@ def reconcile(profile, site, engine, records, previous, translate, *,
         translations = {}
         for lang in profile["target_languages"]:
             pair = cached.get(lang)
-            if (rid, lang) not in flagged and valid_pair(profile, record, pair):
+            if (rid, lang) not in flagged and _accepted_pair(profile, record, pair, lang, accept_pair):
                 translations[lang] = dict(pair)
                 reused += 1
             else:
@@ -232,18 +258,26 @@ def reconcile(profile, site, engine, records, previous, translate, *,
         try:
             pair = {}
             needs_review = False
-            for field in sorted(profile["fields"]):
-                result = translate(record["text"][field], profile["source_language"], lang)
+            if translate_record is not None:
+                result = translate_record(copy.deepcopy(record), profile["source_language"], lang)
                 if (not isinstance(result, dict) or set(result) != {"text", "review_required"}
                         or type(result["review_required"]) is not bool):
                     raise ValueError("Invalid adapter result")
-                pair[field] = result["text"]
-                needs_review |= result["review_required"]
+                pair = result["text"]
+                needs_review = result["review_required"]
+            else:
+                for field in sorted(profile["fields"]):
+                    result = translate(record["text"][field], profile["source_language"], lang)
+                    if (not isinstance(result, dict) or set(result) != {"text", "review_required"}
+                            or type(result["review_required"]) is not bool):
+                        raise ValueError("Invalid adapter result")
+                    pair[field] = result["text"]
+                    needs_review |= result["review_required"]
             if needs_review:
                 reviews.add(key)
-            if needs_review or not valid_pair(profile, record, pair):
+            if needs_review or not _accepted_pair(profile, record, pair, lang, accept_pair):
                 raise ValueError("Rejected translation")
-            entries[rid]["translations"][lang] = pair
+            entries[rid]["translations"][lang] = dict(pair)
             reviews.discard(key)
         except Exception:
             # Individual failure never mutates the source or discards other
@@ -263,9 +297,11 @@ def reconcile(profile, site, engine, records, previous, translate, *,
                      "review_required": len(reviews)}
 
 
-def localize_content(profile, site, engine, record, language, overlay):
+def localize_content(profile, site, engine, record, language, overlay, *, accept_pair=None):
     """Return text view + actual language; never overwrite the source."""
     _validate_context(profile, site, engine)
+    if accept_pair is not None and not callable(accept_pair):
+        raise ValueError("Invalid local acceptance adapter")
     _validate_record(profile, record)
     original = {"text": dict(record["text"]), "language": profile["source_language"]}
     if (profile["mode"] != "translated_overlay" or language not in profile["target_languages"]
@@ -278,7 +314,7 @@ def localize_content(profile, site, engine, record, language, overlay):
         return original
     translations = row.get("translations")
     pair = translations.get(language) if isinstance(translations, dict) else None
-    if not valid_pair(profile, record, pair):
+    if not _accepted_pair(profile, record, pair, language, accept_pair):
         return original
     return {"text": dict(pair), "language": language}
 

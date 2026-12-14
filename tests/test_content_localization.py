@@ -33,6 +33,52 @@ class LocalizationTests(unittest.TestCase):
     def reconcile(self, records, previous=None, translator=None, **kw):
         return reconcile(self.profile,SITE,ENGINE,records,previous or {},translator or self.translate,**kw)
 
+    def test_record_context_and_additive_validator(self):
+        records=[item(1),item(2)]
+        records[1]["protected"]=["Other"]
+        original=copy.deepcopy(records)
+        seen=[]
+        def record_adapter(record,source,target):
+            seen.append((record["id"],tuple(record["protected"]),source,target))
+            translated={field:target+" "+text for field,text in record["text"].items()}
+            # The callback sees only a private copy of the projected record.
+            record["text"]["name"]="mutated"
+            record["protected"].clear()
+            return {"text":translated,"review_required":target=="fr"}
+        def accept(record,pair,language):
+            allowed=not (record["id"]=="2" and language=="de")
+            record["text"]["name"]="mutated"
+            pair["name"]="mutated"
+            return allowed
+        cache, report=reconcile(PROFILE,SITE,ENGINE,records,{},None,max_attempts=8,
+                                translate_record=record_adapter,accept_pair=accept)
+        self.assertEqual(records,original)
+        self.assertEqual(len(seen),8)
+        self.assertIn(("1",("Marca",),"pt-PT","en"),seen)
+        self.assertIn(("2",("Other",),"pt-PT","en"),seen)
+        self.assertEqual(report["available"],5)
+        self.assertEqual(cache["reviewRequired"],[["1","fr"],["2","fr"]])
+        self.assertEqual(localize_content(PROFILE,SITE,ENGINE,records[0],"en",cache,
+                                          accept_pair=accept)["text"]["name"],"en Artigo Marca")
+        self.assertEqual(localize_content(PROFILE,SITE,ENGINE,records[0],"en",cache,
+                                          accept_pair=lambda *_:False)["language"],"pt-PT")
+        # A cached pair that no longer passes an additive rule is not reused.
+        updated, report=reconcile(PROFILE,SITE,ENGINE,records,cache,None,max_attempts=1,
+                                  can_continue=lambda:False,translate_record=record_adapter,
+                                  accept_pair=lambda record,pair,lang:lang!="en")
+        self.assertEqual(report["reused"],3)
+        self.assertNotIn("en",updated["entries"]["1"]["translations"])
+        with self.assertRaises(ValueError):
+            reconcile(PROFILE,SITE,ENGINE,records,{},self.translate,translate_record=record_adapter)
+
+    def test_record_adapter_cannot_override_core_integrity(self):
+        def damaged(record,source,target):
+            return {"text":{"name":"Other","description":"Wrong 99 cm"},"review_required":False}
+        cache, report=reconcile(PROFILE,SITE,ENGINE,[item(1)],{},None,
+                                translate_record=damaged,accept_pair=lambda *_:True)
+        self.assertEqual(report["available"],0)
+        self.assertEqual(report["pending"],4)
+
     def test_bulk_replace_reuse_and_remove(self):
         records=[item(i) for i in range(1,301)]
         original=copy.deepcopy(records)

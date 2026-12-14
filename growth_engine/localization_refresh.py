@@ -60,7 +60,8 @@ def _write(path, value):
 
 
 def refresh_file(profile, site, engine, source, translate, *,
-                 max_attempts=24, budget_seconds=240):
+                 max_attempts=24, budget_seconds=240,
+                 translate_record=None, accept_pair=None):
     """Return only aggregates. Keep previous valid cache on source changes.
 
     Source must be an absolute, non-symlinked local path controlled by the
@@ -97,7 +98,8 @@ def refresh_file(profile, site, engine, source, translate, *,
             previous = {}
         deadline = time.monotonic() + budget_seconds
         overlay, report = reconcile(profile, site, engine, records, previous, translate,
-                                    max_attempts=max_attempts, can_continue=lambda: time.monotonic() < deadline)
+                                    max_attempts=max_attempts, can_continue=lambda: time.monotonic() < deadline,
+                                    translate_record=translate_record, accept_pair=accept_pair)
         _, latest = _source(profile, site, source)
         if latest != digest:
             return {"status": "source_changed"}
