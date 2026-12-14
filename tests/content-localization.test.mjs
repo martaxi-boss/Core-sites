@@ -28,4 +28,10 @@ assert.equal(view(record,"en",overlay,"example","fixture-v1",{...profile,mode:"p
 assert.equal(translateLabel("Ver","en",{"Ver":{"en":"View"}}),"View");
 assert.equal(translateLabel("Other","en",{"Ver":{"en":"View"}}),"Other");
 assert.throws(()=>validateContentLocalization({...profile,fields:{affiliate_url:100}}));
+assert.equal(localizeContent(profile,"example","fixture-v1",record,"en",overlay,()=>false).language,"pt-PT");
+assert.equal(localizeContent(profile,"example","fixture-v1",record,"en",overlay,()=>{throw Error("fixture");}).language,"pt-PT");
+assert.equal(localizeContent(profile,"example","fixture-v1",record,"en",overlay,(r,p)=>{
+ r.text.title="mutated";p.title="mutated";return true;
+}).text.title,view().text.title);
+assert.notEqual(record.text.title,"mutated");
 console.log("UNIVERSAL_CONTENT_LOCALIZATION_CONTRACT=PASS Python/JavaScript offline parity");

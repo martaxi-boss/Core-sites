@@ -68,7 +68,8 @@ function reviewKeys(p,overlay){
  }
  return result.size===list.length?result:null;
 }
-export function localizeContent(p,site,engine,r,language,overlay){
+export function localizeContent(p,site,engine,r,language,overlay,acceptPair=null){
+ if(acceptPair!==null&&typeof acceptPair!=="function")throw Error("Invalid local acceptance adapter");
  validateContentLocalization(p);validateRecord(p,r);
  if(!exact(siteRe,site)||!exact(engineRe,engine))throw Error("Invalid localization context");
  const original={text:{...r.text},language:p.source_language};
@@ -80,7 +81,13 @@ export function localizeContent(p,site,engine,r,language,overlay){
  const row=overlay.entries[r.id];
  if(!record(row)||row.sourceHash!==sourceHash(p,r)||!record(row.translations)||!own(row.translations,language))return original;
  const pair=row.translations[language];
- return validPair(p,r,pair)?{text:{...pair},language}:original;
+ if(!validPair(p,r,pair))return original;
+ if(acceptPair!==null){
+  try{
+   if(acceptPair({id:r.id,text:{...r.text},protected:[...r.protected]},{...pair},language)!==true)return original;
+  }catch{return original;}
+ }
+ return {text:{...pair},language};
 }
 export function translateLabel(source,language,dictionary){
  if(typeof source!=="string"||!record(dictionary)||!own(dictionary,source))return source;

@@ -128,3 +128,25 @@ manter o título comercial do fornecedor e traduzir apenas a interface.
 
 CI usa exclusivamente exemplos fictícios e testa o mesmo sidecar Python/JS.
 Não há instalação nem prova de qualidade de qualquer modelo de tradução.
+
+## Adaptador com contexto de registo (opcional)
+
+Para catálogos que protegem marcas, nomes próprios ou terminologia de cada
+ficha, o texto isolado pode não identificar os termos protegidos corretos.
+O consumidor pode usar o mesmo motor sem duplicar cache, rotação e validação:
+passar translate=None e translate_record(record, source_language,
+target_language), devolvendo {"text": {campo: texto}, "review_required": bool}.
+A chamada recebe exclusivamente uma cópia da projeção de texto validada.
+Nunca recebe o registo comercial inteiro. O resultado de revisão bloqueia
+publicação e reutilização automática como anteriormente.
+
+Um predicado opcional accept_pair(record, pair, language) (acceptPair no
+leitor Node, último argumento) pode acrescentar verificações de integridade
+específicas do consumidor. Só aceita true booleano; uma exceção ou falso
+rejeita o candidato. Não substitui nenhuma validação do Core e aplica-se
+igualmente à reutilização da cache e ao leitor. Os callbacks não alteram
+a fonte nem o par armazenado. A revisão imutável do motor deve identificar
+modelos, adaptador e política de aceitação. O modo antigo, com callback
+por campo, mantém a interface e comportamento. Testes fictícios verificam
+contexto por registo, mutações de callbacks, reaproveitamento, rejeições
+independentes e fallback do leitor. Não é uma aprovação de modelos reais.
