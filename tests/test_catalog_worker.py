@@ -36,6 +36,12 @@ class WorkerTests(unittest.TestCase):
     def test_endpoint(self):
         subprocess.run(["node",str(Path(__file__).with_name("catalog-google-protocol.test.cjs"))],check=True,capture_output=True)
 
+    @unittest.skipUnless(shutil.which("node"), "Node is needed for the offline reader test")
+    def test_public_node_reader(self):
+        import sys
+        fixture = subprocess.check_output([sys.executable,str(Path(__file__).with_name("catalog_reader_fixture.py"))], env={**__import__("os").environ,"PYTHONPATH":str(Path(__file__).resolve().parents[1])})
+        subprocess.run(["node",str(Path(__file__).with_name("catalog-reader.test.mjs"))],input=fixture,check=True,capture_output=True)
+
     def test_worker_stages_and_never_implicitly_publishes(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder).resolve()
