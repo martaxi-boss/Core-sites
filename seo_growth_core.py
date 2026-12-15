@@ -74,14 +74,18 @@ class NoPaginationRedirect(HTTPRedirectHandler):
 PAGINATION_OPENER = build_opener(NoPaginationRedirect)
 
 
-def get(url: str, *, opener=OPENER) -> tuple[int, str, bytes, str, str]:
+def get(url: str, *, opener=OPENER, include_response_headers=False):
     req = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/xml,text/xml,text/plain"})
     with opener.open(req, timeout=TIMEOUT) as response:
         body = response.read(MAX_BYTES + 1)
         if len(body) > MAX_BYTES:
             raise ValueError("Response exceeds safe size cap")
-        return (response.status, response.geturl(), body, response.headers.get("Content-Type", ""),
-                ", ".join(response.headers.get_all("X-Robots-Tag", [])))
+        result = (response.status, response.geturl(), body, response.headers.get("Content-Type", ""),
+                  ", ".join(response.headers.get_all("X-Robots-Tag", [])))
+        if include_response_headers:
+            from growth_engine.operational_checks import HEADER_NAMES
+            return (*result, {name: response.headers.get(name, "") for name in HEADER_NAMES})
+        return result
 
 
 def xml_locs(data: bytes) -> tuple[str, list[str]]:

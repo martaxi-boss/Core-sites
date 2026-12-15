@@ -123,3 +123,9 @@ O consumidor pode combinar `gsc_country`, `editorial_path_prefixes` e `preferred
 ### Bounded multilingual crawl capacity
 
 The default page budget is unchanged. An individual site can explicitly opt in to a sitemap audit of up to 2,500 URLs, up to 80 configured pagination roots and up to 250 linked pagination pages. Fetches remain same-origin, robots-aware and sequential by default. Allow an appropriately bounded workflow timeout. A truncated audit must not be reported as complete. Identical metadata is grouped only across complete, self-canonical, indexable, reciprocal language annotations whose declared language matches the explicit variant; any invalid, incomplete or unrelated group retains duplicate findings. Actual search indexing and ranking remain separate evidence.
+
+### Evidência operacional opcional
+
+`live_qa.response_header_audit: true` inclui observações de presença de HSTS, CSP (distinguindo report-only), Permissions-Policy, X-Content-Type-Options, X-Frame-Options e Referrer-Policy na mesma resposta HTTP pública, sem novos pedidos e sem copiar valores dos cabeçalhos. São avisos de segurança, não erros de indexação ou prova da robustez da política. Não aplicar CSP restritiva sem inventário de recursos e testes de navegador. Por omissão, a auditoria de cabeçalhos está desativada.
+
+`growth_engine.operational_checks.report_freshness` classifica a data da última recolha como fresh, delayed, stale, unavailable ou invalid, com limites externos explícitos. `observed_schedule` compara timestamps de sucessos observados, sem inventar execuções em histórico parcial. O consumidor mantém métricas, calendário, recolha e relatórios privados fora do Core. Não confundir dados ausentes/desatualizados com zero nem pedidos identificados por Referer com cliques Google ou vendas. Para cadências essenciais, validar a execução local e os atrasos reais; uma agenda CI não demonstra regularidade.

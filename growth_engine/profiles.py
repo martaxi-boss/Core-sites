@@ -153,6 +153,8 @@ def validate_site(site, require_sitemap=True):
     live = site.get("live_qa", {})
     if not isinstance(live, dict):
         raise ValueError("Invalid live QA policy")
+    if type(live.get("response_header_audit", False)) is not bool:
+        raise ValueError("Invalid response header audit opt-in")
     for key in ("robots_exclusions", "googlebot_samples"):
         path_prefixes(live.get(key, []))
     groups = live.get("hreflang_groups", [])

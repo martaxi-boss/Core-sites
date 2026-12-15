@@ -11,6 +11,7 @@
 - Importação privada de dados Search Console; comparação de períodos consecutivos de 7/28 dias e análise de sobreposição apenas em linhas comparáveis. Ausência de dados não significa zero. A auditoria HTTP não comprova indexação, posições ou vendas.
 - Política opcional de idioma por país do IP, com adaptadores Python e JavaScript, resolução local e rotas explícitas; [contrato independente](docs/LANGUAGE_ROUTING.md). Não instala bases geográficas ou traduções nem altera sites automaticamente.
 - Pacote opcional de localização de conteúdos: dicionário de interface revisto, projeção de campos de texto, cache por versão, atualização incremental local, leitor Python/Node e fallback seguro. [Integração universal](docs/CONTENT_LOCALIZATION.md); não inclui modelos, catálogo, fornecedor ou instalação automática.
+- Auditoria opcional de presença de cabeçalhos de segurança HTTP, separada dos erros SEO; avaliação independente da atualidade dos relatórios e dos intervalos observados de automação. Não confunde execução aprovada com periodicidade comprovada.
 - Higiene do próprio Core, testes isolados com dados fictícios e manutenção de histórico de recuperação.
 
 - [Integração opcional de catálogos externos](docs/EXTERNAL_CATALOG_INTEGRATION.md): plano de instalação seletivo, candidatos incrementais privados, promoção por revisão explícita, adaptador opcional e modelos de agendamento. Nenhuma ativação automática.
