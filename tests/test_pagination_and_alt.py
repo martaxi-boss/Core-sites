@@ -103,7 +103,7 @@ class PaginationAltTests(unittest.TestCase):
             core.NoPaginationRedirect().redirect_request(core.Request(PAGE2),None,302,"Found",Message(),HOME+"/private/")
 
     def test_invalid_configurations_are_rejected(self):
-        for override in ({"max_pages":101},{"max_pages":True},{"paths":[]},
+        for override in ({"max_pages":251},{"max_pages":True},{"paths":[]},
                          {"paths":["/listing?token=x"]},{"query_parameter":"page&secret"}):
             with self.assertRaises(ValueError):
                 validate_site({**SITE,"pagination":{**SITE["pagination"],**override}})

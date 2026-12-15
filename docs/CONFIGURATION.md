@@ -119,3 +119,7 @@ O total da propriedade mantém-se separado de `page_rows_sum` (soma fornecida da
 ## Expansão geográfica por etapas
 
 O consumidor pode combinar `gsc_country`, `editorial_path_prefixes` e `preferred_path_prefixes` para investir num mercado de cada vez sem retirar do índice as versões já preparadas. Manter as verificações técnicas e hreflang completas; mudar o país e os prefixos apenas por decisão explícita do proprietário. Comparar janelas equivalentes de 7/28 dias no mesmo país; relatórios por página sem dimensão país não comprovam a localização. Não inferir procura ou vendas de impressões noutros países. Nenhum destes campos altera resultados de pesquisa, IP, robots ou páginas publicadas automaticamente.
+
+### Bounded multilingual crawl capacity
+
+The default page budget is unchanged. An individual site can explicitly opt in to a sitemap audit of up to 2,500 URLs, up to 80 configured pagination roots and up to 250 linked pagination pages. Fetches remain same-origin, robots-aware and sequential by default. Allow an appropriately bounded workflow timeout. A truncated audit must not be reported as complete. Identical metadata is grouped only across complete, self-canonical, indexable, reciprocal language annotations whose declared language matches the explicit variant; any invalid, incomplete or unrelated group retains duplicate findings. Actual search indexing and ranking remain separate evidence.

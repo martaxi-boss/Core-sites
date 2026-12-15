@@ -166,5 +166,34 @@ class SeoGrowthCoreTests(unittest.TestCase):
         ))
 
 
+    def test_only_complete_reciprocal_language_groups_deduplicate_metadata(self):
+        a,b,c = ("https://example.com/pt/item", "https://example.com/fr/item",
+                 "https://example.com/item")
+        labels = [("pt-pt",a),("fr",b),("x-default",c)]
+        rows = [{"url":u,"canonical":u,"html_lang":lang,"alternates":labels,
+                 "title":"Same brand","description":"Same name","robots":"index"}
+                for u,lang in [(a,"pt-PT".lower()),(b,"fr"),(c,"en")]]
+        groups = core.reciprocal_language_groups(rows,"example.com")
+        self.assertEqual(len(groups),3)
+        self.assertEqual(core.metadata_group_counts(rows,"title",groups),{"same brand":1})
+        unrelated = {"url":"https://example.com/other","title":"Same brand"}
+        self.assertEqual(core.metadata_group_counts(rows+[unrelated],"title",groups),{"same brand":2})
+        for altered in ([rows[0],rows[1]], [rows[0],{**rows[1],"html_lang":"en"},rows[2]],
+                        [rows[0],{**rows[1],"robots":"noindex"},rows[2]],
+                        [rows[0],{**rows[1],"alternates":labels[:-1]},rows[2]]):
+            self.assertEqual(core.reciprocal_language_groups(altered,"example.com"),{})
+
+    def test_extended_multilingual_site_remains_explicitly_bounded(self):
+        from growth_engine.profiles import validate_site
+        site = {"id":"example","home":"https://example.com",
+                "sitemap":"https://example.com/sitemap.xml","max_pages":2000,
+                "pagination":{"paths":["/lang/category/"+str(i) for i in range(60)],
+                              "query_parameter":"page","max_pages":180}}
+        validate_site(site)
+        with self.assertRaises(ValueError):
+            validate_site({**site,"max_pages":2501})
+        with self.assertRaises(ValueError):
+            validate_site({**site,"pagination":{**site["pagination"],"max_pages":251}})
+
 if __name__ == "__main__":
     unittest.main()
