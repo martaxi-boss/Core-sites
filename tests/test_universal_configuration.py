@@ -30,7 +30,7 @@ class UniversalConfigurationTests(unittest.TestCase):
     def test_invalid_profiles_are_rejected(self):
         site = {"id": "test", "home": "https://example.invalid",
                 "sitemap": "https://example.invalid/map.xml"}
-        for changes in ({"id": "../escape"}, {"max_pages": 501},
+        for changes in ({"id": "../escape"}, {"max_pages": 2501},
                         {"sitemap": "https://foreign.invalid/map.xml"},
                         {"locale_prefixes": {"/bad/": "unknown language"}}):
             with self.assertRaises(ValueError):
