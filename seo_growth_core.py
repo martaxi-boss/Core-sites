@@ -21,7 +21,7 @@ from growth_engine.robots import RobotsPolicy
 import xml.etree.ElementTree as ET
 
 from growth_engine.commercial import inspect_cards, issues as card_issues
-from growth_engine.profiles import MAX_PAGES, load_config, preferred_order
+from growth_engine.profiles import MAX_PAGES, load_config, preferred_order, root_slash
 
 AGENT = "SEO-Growth-Core/1.0 (read-only sitemap audit)"
 MAX_BYTES = 2_000_000
@@ -138,6 +138,8 @@ class PageParser(HTMLParser):
         self.description = ""
         self.robots = ""
         self.canonical = ""
+        self.alternates: list[tuple[str, str]] = []
+        self.html_lang = ""
         self.links: list[str] = []
         self.text: list[str] = []
         self._title = False
@@ -149,6 +151,8 @@ class PageParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {key.lower(): (value or "") for key, value in attrs}
+        if tag == "html":
+            self.html_lang = a.get("lang", "").lower()
         if tag in ("script", "style", "noscript"):
             self._hidden += 1
             if tag == "script" and a.get("type", "").lower() == "application/ld+json":
@@ -164,6 +168,8 @@ class PageParser(HTMLParser):
                 self.robots += " " + a.get("content", "")
         if tag == "link" and "canonical" in a.get("rel", "").lower().split():
             self.canonical = a.get("href", "")
+        if tag == "link" and "alternate" in a.get("rel", "").lower().split() and a.get("hreflang"):
+            self.alternates.append((a["hreflang"].lower(), a.get("href", "")))
         if tag == "a" and a.get("href"):
             self.links.append(a["href"])
         if tag == "img":
@@ -295,6 +301,48 @@ def pagination_links(site, records, robots, host, pause):
     return edges, info
 
 
+def reciprocal_language_groups(records, host):
+    """Treat identical metadata as one content group only after verifying all
+    published language variants. Incomplete/invalid groups never hide duplicates."""
+    by_url = {root_slash(r["url"]): r for r in records}
+    maps = {}
+    for url, row in by_url.items():
+        labels = {}
+        valid = not re.search(r"\b(?:noindex|none)\b", row.get("robots", ""), re.I)
+        valid = valid and root_slash(row.get("canonical", "")) == url
+        for label, href in row.get("alternates", []):
+            target = safe_url(href, host)
+            if (not re.fullmatch(r"(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})*|x-default)", label)
+                    or label in labels or not target or root_slash(href) != target):
+                valid = False
+                break
+            labels[label] = target
+        if not valid or len(labels) < 2 or len(set(labels.values())) != len(labels):
+            continue
+        if url not in labels.values() or any(v not in by_url for v in labels.values()):
+            continue
+        own = next(k for k, v in labels.items() if v == url)
+        if own != "x-default" and row.get("html_lang", "").split("-")[0] != own.split("-")[0]:
+            continue
+        maps[url] = tuple(sorted(labels.items()))
+    groups = {}
+    for url, labels in maps.items():
+        if all(maps.get(target) == labels for _, target in labels):
+            groups[url] = ("hreflang", labels)
+    return groups
+
+
+def metadata_group_counts(records, field, groups):
+    counts = {}
+    for row in records:
+        value = row.get(field, "").strip().casefold()
+        if not value:
+            continue
+        url = root_slash(row["url"])
+        counts.setdefault(value, set()).add(groups.get(url, ("url", url)))
+    return {value: len(group_ids) for value, group_ids in counts.items()}
+
+
 def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15) -> dict:
     name = site["id"]
     home = site["home"].rstrip("/")
@@ -341,6 +389,7 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
                 "url": url, "title": parser.title, "description": parser.description,
                 "canonical": parser.canonical, "h1": parser.h1,
                 "robots": parser.robots + " " + x_robots, "words": parser.word_count,
+                "alternates": parser.alternates, "html_lang": parser.html_lang,
                 "missing_image_alt": parser.missing_image_alt,
                 "empty_image_alt": parser.empty_image_alt,
                 "raw_links": parser.links,
@@ -377,8 +426,9 @@ def audit(site: dict, page_cap_override: int | None = None, pause: float = 0.15)
         if pause > 0:
             time.sleep(pause)
 
-    counts = Counter(record["title"].strip().casefold() for record in records if record["title"])
-    desc_counts = Counter(record["description"].strip().casefold() for record in records if record["description"])
+    groups = reciprocal_language_groups(records, host)
+    counts = metadata_group_counts(records, "title", groups)
+    desc_counts = metadata_group_counts(records, "description", groups)
     by_url = {record["url"]: record for record in records}
     inbound = Counter()
     for record in records:

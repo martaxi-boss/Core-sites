@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-MAX_PAGES = 500
+MAX_PAGES = 2500
+MAX_PAGINATION_PATHS = 80
+MAX_PAGINATION_PAGES = 250
 MAX_SITES = 8
 
 
@@ -31,8 +33,8 @@ def canonical_url(value, home):
     return value
 
 
-def path_prefixes(values):
-    if not isinstance(values, list) or len(values) > 40 or any(
+def path_prefixes(values, limit=40):
+    if not isinstance(values, list) or len(values) > limit or any(
         not isinstance(v, str) or not v.startswith("/") or v.startswith("//")
         or "?" in v or "#" in v or len(v) > 200 for v in values
     ):
@@ -109,14 +111,14 @@ def validate_site(site, require_sitemap=True):
         pagination = site["pagination"]
         if not isinstance(pagination, dict) or set(pagination) != {"paths", "query_parameter", "max_pages"}:
             raise ValueError("Invalid pagination policy")
-        paths = path_prefixes(pagination["paths"])
+        paths = path_prefixes(pagination["paths"], MAX_PAGINATION_PATHS)
         if (not paths or len(set(paths)) != len(paths)
                 or any(not re.fullmatch(r"/[a-zA-Z0-9/_-]*", p) or "//" in p for p in paths)):
             raise ValueError("Pagination paths must be explicit, distinct public paths")
         parameter = pagination["query_parameter"]
         if not isinstance(parameter, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,39}", parameter):
             raise ValueError("Invalid pagination query parameter")
-        if type(pagination["max_pages"]) is not int or not 1 <= pagination["max_pages"] <= 100:
+        if type(pagination["max_pages"]) is not int or not 1 <= pagination["max_pages"] <= MAX_PAGINATION_PAGES:
             raise ValueError("Invalid pagination crawl cap")
     locales = site.get("locale_prefixes", {})
     if not isinstance(locales, dict):
