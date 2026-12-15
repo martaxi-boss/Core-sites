@@ -1,0 +1,39 @@
+{
+  "manifest": {
+    "schema": 1,
+    "catalog_source": "external",
+    "multilingual": true,
+    "translate_catalog": true,
+    "translation_adapter": "google-languageapp",
+    "activation": "prepared"
+  },
+  "profile": {
+    "mode": "translated_overlay",
+    "source_language": "en",
+    "target_languages": [
+      "fr",
+      "de"
+    ],
+    "fields": {
+      "name": 500,
+      "description": 12000
+    },
+    "max_items": 300
+  },
+  "site": "example-shop",
+  "engine": "google-languageapp:reviewed-policy-v1",
+  "source": "/external-private/example/source.json",
+  "candidates": "/external-private/example/candidates.json",
+  "review": "/external-private/example/review.json",
+  "approved": "/external-private/example/approved.json",
+  "queue": "/external-private/example/review-queue.json",
+  "language_map": {
+    "en": "en",
+    "fr": "fr",
+    "de": "de"
+  },
+  "max_batches": 10,
+  "budget_seconds": 240,
+  "max_source_age_seconds": 129600,
+  "timeout_seconds": 240
+}
