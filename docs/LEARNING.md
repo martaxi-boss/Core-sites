@@ -27,3 +27,8 @@ Separar IP→país (base local licenciada), país→idioma (configuração do co
 ## Localização universal incremental
 
 Uma montra pode traduzir interface e categorias e preservar nomes comerciais originais; outra pode necessitar de texto dinâmico localizado. Não confundir estas opções. A política externa distingue `preserve_source` de `translated_overlay`. Usar apenas projeções de texto autorizadas, namespace por consumidor, hash de perfil/fonte e revisão de motor; recuperar pares válidos, retirar IDs removidos, invalidar textos alterados, continuar perante falha isolada e repetir por lotes justos. Redirecionamentos, URLs de afiliação, preços e logística pertencem ao consumidor e nunca à tradução. O adaptador de atualização só grava um sidecar autorizado; os testes de contrato Python/JS não certificam qualidade ou licença de modelos reais.
+
+## Evidência de segurança e cadência
+
+- Separar presença de cabeçalhos HTTP da eficácia da política e do SEO. Um CSP report-only não equivale a uma política aplicada; reforçar primeiro a base compatível e validar navegação, recursos e checkout antes de apertar outras diretivas.
+- Um job de recolha aprovado comprova aquela execução, não as horas intermédias. Comparar timestamp real da última recolha com cadência e tolerância explícitas. Tarefas recorrentes essenciais podem usar um timer local supervisionado, mantendo CI para deployment e canários independentes; não presumir periodicidade exata de cron externo. Distinguir relatório atrasado de indisponível e de zero medido; preservar privacidade e comparação de janelas completas.

@@ -13,6 +13,7 @@ from urllib.request import Request
 
 import seo_growth_core as core
 from .profiles import load_config, validate_site, locale_for, root_slash, MAX_PAGES
+from .operational_checks import evaluate_response_headers
 
 SIMULATED_GOOGLEBOT = "Googlebot/2.1 (+http://www.google.com/bot.html)"
 
@@ -149,11 +150,19 @@ def perform(site, pause=0.20):
             errors.append({"url": url, "problem": "public_sitemap_url_excluded_or_robots_disallow"})
             continue
         try:
-            status, final, body, content_type, x_robots = core.get(url)
+            headers = None
+            if policy.get("response_header_audit", False):
+                status, final, body, content_type, x_robots, headers = core.get(url, include_response_headers=True)
+            else:
+                status, final, body, content_type, x_robots = core.get(url)
             if status != 200 or root_slash(final) != root_slash(url) or "html" not in content_type.lower():
                 errors.append({"url": url, "problem": "unexpected_http_status_redirect_or_type"})
                 continue
             page = evaluate_public_page(url, body, x_robots, site)
+            if headers is not None:
+                page["response_headers"] = evaluate_response_headers(headers)
+                warnings.extend({"url": url, "problem": "security_header_" + finding["state"] + ":" + finding["header"]}
+                                for finding in page["response_headers"]["findings"])
             public.append(page)
             errors.extend({"url": url, "problem": e} for e in page["errors"])
             warnings.extend({"url": url, "problem": w} for w in page["warnings"])
