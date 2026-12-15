@@ -1,0 +1,19 @@
+# Example only. Render placeholders outside the Core; do not install/enable by default.
+[Unit]
+Description=Optional external catalogue candidate refresh
+[Service]
+Type=oneshot
+User=@CANDIDATE_USER@
+WorkingDirectory=@APPROVED_CORE_CHECKOUT@
+ExecStart=@PYTHON@ -m growth_engine.catalog_worker @PRIVATE_CONFIG@ refresh
+ExecStart=@PYTHON@ -m growth_engine.catalog_worker @PRIVATE_CONFIG@ queue
+LoadCredential=translation-url:@URL_CREDENTIAL_FILE@
+LoadCredential=translation-secret:@SECRET_CREDENTIAL_FILE@
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=@PRIVATE_CANDIDATE_DIR@
+MemoryMax=@MEMORY_LIMIT@
+TimeoutStartSec=@PROCESS_TIMEOUT@

@@ -13,6 +13,8 @@
 - Pacote opcional de localização de conteúdos: dicionário de interface revisto, projeção de campos de texto, cache por versão, atualização incremental local, leitor Python/Node e fallback seguro. [Integração universal](docs/CONTENT_LOCALIZATION.md); não inclui modelos, catálogo, fornecedor ou instalação automática.
 - Higiene do próprio Core, testes isolados com dados fictícios e manutenção de histórico de recuperação.
 
+- [Integração opcional de catálogos externos](docs/EXTERNAL_CATALOG_INTEGRATION.md): plano de instalação seletivo, candidatos incrementais privados, promoção por revisão explícita, adaptador opcional e modelos de agendamento. Nenhuma ativação automática.
+
 ## Integração independente
 
 O consumidor obtém uma revisão aprovada deste repositório, de preferência pelo SHA exato. Mantém o seu próprio ficheiro de configuração, relatórios, horários, APIs e decisões comerciais fora do Core. Não existe lista ativa de sites neste repositório.
@@ -29,7 +31,7 @@ python3 -m growth_engine.cli --config /caminho/externo/site.json --audit-dir /ca
 python3 -m growth_engine.live_seo_qa --config /caminho/externo/site.json --out /caminho/externo/reports
 ```
 
-O motor usa a biblioteca padrão Python. Sem serviços residentes nem dependências de execução pagas. O adaptador opcional de atualização de conteúdos escreve apenas o sidecar local expressamente escolhido pelo consumidor; não é ativado por auditorias. O CI deste repositório é offline e não acede a sites reais. O consumidor decide quando executar auditorias de produção e guarda os resultados no seu próprio contexto.
+O motor usa a biblioteca padrão Python. Sem serviços residentes no Core nem dependências de execução pagas. O adaptador opcional de tradução externa só usa rede quando chamado pelo worker ativado no consumidor. O adaptador opcional de atualização de conteúdos escreve apenas o sidecar local expressamente escolhido pelo consumidor; não é ativado por auditorias. O CI deste repositório é offline e não acede a sites reais. O consumidor decide quando executar auditorias de produção e guarda os resultados no seu próprio contexto.
 
 ## Dados privados opcionais
 

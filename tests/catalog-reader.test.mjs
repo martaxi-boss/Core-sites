@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {readApprovedCatalog} from "../adapters/catalog-localization.mjs";
+const {profile,record,site,engine,cache,approved}=JSON.parse(fs.readFileSync(0,"utf8"));
+const read=(overlay,r=record)=>readApprovedCatalog(profile,site,engine,r,"fr",overlay);
+assert.equal(read(cache).language,"en");
+assert.equal(read(approved).language,"fr");
+assert.equal(read({...approved,production_authorized:false}).language,"en");
+assert.equal(read(approved,{...record,text:{name:"Brand 30"}}).language,"en");
+assert.equal(read({...approved,reviewRequired:[[record.id,"fr"]]}).language,"en");

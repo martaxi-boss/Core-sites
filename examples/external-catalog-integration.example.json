@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "catalog_source": "external",
+  "multilingual": true,
+  "translate_catalog": true,
+  "translation_adapter": "google-languageapp",
+  "activation": "prepared"
+}

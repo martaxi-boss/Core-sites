@@ -1,0 +1,9 @@
+# Example only. Render placeholders outside the Core and enable only after authorization.
+[Unit]
+Description=Optional bounded catalogue translation retry
+[Timer]
+OnCalendar=@CONSUMER_RETRY_SCHEDULE_WITH_TIMEZONE@
+Persistent=true
+Unit=@CONSUMER_CANDIDATE_UNIT@
+[Install]
+WantedBy=timers.target
