@@ -65,6 +65,22 @@ def expected_hreflang(url, site=None):
     return {}
 
 
+def configured_sitemap_coverage(groups, sitemap):
+    """Report only membership of configured URLs, without fetching or inferring alternates."""
+    listed = {root_slash(url) for url in sitemap}
+    configured = missing = partial = absent = 0
+    for group in groups:
+        # x-default and a language may legitimately use the same canonical.
+        expected = {root_slash(url) for url in group.values()}
+        omitted = len(expected - listed)
+        configured += len(expected)
+        missing += omitted
+        partial += 0 < omitted < len(expected)
+        absent += omitted == len(expected)
+    return {"configured_urls": configured, "listed_urls": configured - missing,
+            "missing_urls": missing, "partial_groups": partial, "absent_groups": absent}
+
+
 def evaluate_public_page(url, html, x_robots="", site=None):
     site = site or {}
     meta = Metadata()
@@ -140,6 +156,11 @@ def perform(site, pause=0.20):
     if robots is None:
         raise ValueError("Cannot confirm public crawl policy")
     errors, warnings, public, exclusions, samples = [], [], [], [], []
+    coverage = None
+    if groups := policy.get("hreflang_groups"):
+        coverage = configured_sitemap_coverage(groups, sitemap)
+        if coverage["missing_urls"]:
+            warnings.append({"url": site["sitemap"], "problem": "configured_hreflang_urls_outside_sitemap"})
     if len(sitemap) > cap:
         errors.append({"url": site["sitemap"], "problem": "page_cap_incomplete_audit"})
     forbidden = tuple(site.get("excluded_path_prefixes", [])) + tuple(policy.get("robots_exclusions", []))
@@ -200,6 +221,7 @@ def perform(site, pause=0.20):
     return {"site": site["id"], "date_utc": datetime.now(timezone.utc).isoformat(),
             "status": "pass" if not errors else "fail", "sitemap_urls": len(sitemap),
             "public_pages_fetched": len(public), "public": public,
+            **({"configured_hreflang_sitemap": coverage} if coverage is not None else {}),
             "private_robots": exclusions, "simulated_googlebot": samples,
             "errors": errors, "warnings": warnings,
             "limits": "Public HTTP only; simulated crawler UA, not indexing or ranking evidence."}
@@ -222,6 +244,11 @@ def main():
                  f"Pages: {result['public_pages_fetched']} / {result['sitemap_urls']}",
                  *[f"- {e['url']}: {e['problem']}" for e in result["errors"]],
                  result["limits"]]
+        if coverage := result.get("configured_hreflang_sitemap"):
+            lines.append("Configured hreflang URLs in sitemap: "
+                         f"{coverage['listed_urls']} / {coverage['configured_urls']}; "
+                         f"partially absent groups: {coverage['partial_groups']}; "
+                         f"entirely absent groups: {coverage['absent_groups']}.")
         (out / f"{name}.live-seo.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
         print(f"LIVE_SEO_QA={result['status'].upper()} site={name}")
         failed |= result["status"] != "pass"
