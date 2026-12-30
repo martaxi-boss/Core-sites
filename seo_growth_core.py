@@ -321,11 +321,14 @@ def reciprocal_language_groups(records, host):
                 valid = False
                 break
             labels[label] = target
-        if not valid or len(labels) < 2 or len(set(labels.values())) != len(labels):
+        # A default may point to a real language. Actual language variants
+        # must still be distinct and return the entire reciprocal set.
+        localized = {k: v for k, v in labels.items() if k != "x-default"}
+        if not valid or len(labels) < 2 or len(set(localized.values())) != len(localized):
             continue
         if url not in labels.values() or any(v not in by_url for v in labels.values()):
             continue
-        own = next(k for k, v in labels.items() if v == url)
+        own = next((k for k, v in localized.items() if v == url), "x-default")
         if own != "x-default" and row.get("html_lang", "").split("-")[0] != own.split("-")[0]:
             continue
         maps[url] = tuple(sorted(labels.items()))
