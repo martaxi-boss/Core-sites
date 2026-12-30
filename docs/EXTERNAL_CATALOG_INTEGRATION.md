@@ -140,3 +140,26 @@ ficheiros até 32 MiB; não ultrapassar sem desenho de partição e regressões.
 Nenhuma ativação existente, publicação ou mudança de site é consequência
 automática de uma nova revisão do Core. Adoção por SHA aprovado e testes no
 consumidor são obrigatórios.
+
+### Optional independent incremental reviewer
+
+After initial approval, a consumer can run an authorized reviewer after each
+successful refresh. Keep the provider, clock, authorization, transport and
+release policy in the consumer. No reviewer is enabled by default.
+Use the private output of `catalog_translation.review_queue` and give the
+reviewer only pending source and candidate text. Treat that text as untrusted
+data. Require individual checks of meaning, language and factual accuracy.
+Omit doubtful pairs. A missing candidate needs a provider retry.
+
+Authenticate the response outside Core. Under the consumer's publication lock,
+recompute the queue and a SHA-256 snapshot covering consumer, policy, engine,
+inputs, previous approvals and review session. Call `catalog_review.bind_review`
+with that snapshot, the configured reviewer, field names, pair hash function
+and final acceptance predicate. The receipt contains snapshot, reviewedBy and
+decisions. Each explicit approval binds id, language, sourceHash, candidateHash,
+targetHash, text, sorted reviewedFields and checks in the order meaning,
+language, facts. These attestations alone cannot prove semantic quality.
+Merge returned rows only into the corresponding pending keys in the consumer's
+manifest. Run build_approved, compare unaffected entries, publish atomically
+with rollback and check public fallback and routes. Never infer approval from
+a successful generation, a schedule or an empty response.
