@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from growth_engine import live_seo_qa as qa
 from growth_engine.robots import RobotsPolicy
+from growth_engine.profiles import validate_site
 
 HOME = "https://www.example.invalid"
 GROUP = {"en": HOME + "/en/catalog/", "fr": HOME + "/fr/catalog/",
@@ -114,6 +115,69 @@ class LiveAuditTests(unittest.TestCase):
                  200, u, page(u), "text/html", "")):
             result = qa.perform({**SITE, "max_pages": 1}, pause=0)
         self.assertEqual(result["status"], "fail")
+
+    def test_retired_alias_redirect_contract(self):
+        target = HOME + "/en/catalog/"
+        alias = HOME + "/old-catalog/"
+        site = {**SITE, "live_qa": {"retired_aliases": {"/old-catalog/": "/en/catalog/"}}}
+        robots = RobotsPolicy("User-agent: *\nAllow: /")
+        for status, locations, expected in (
+            (301, ["/en/catalog/"], []),
+            (308, [target], []),
+            (200, [], ["retired_alias_not_permanent_redirect"]),
+            (302, [target], ["retired_alias_not_permanent_redirect"]),
+            (301, ["/other/"], ["retired_alias_wrong_redirect_target"]),
+            (301, ["https://elsewhere.invalid/en/catalog/"], ["retired_alias_wrong_redirect_target"]),
+            (308, [target + "?extra=1"], ["retired_alias_wrong_redirect_target"]),
+            (301, [target, target], ["retired_alias_wrong_redirect_target"]),
+        ):
+            with self.subTest(status=status, locations=locations):
+                with patch.object(qa.core, "list_sitemap", return_value=[target]), \
+                     patch.object(qa.core, "robot_policy", return_value=(robots, None)), \
+                     patch.object(qa.core, "get", return_value=(200, target, page(target, "en", {}), "text/html", "")) as fetch, \
+                     patch.object(qa, "retired_alias_probe", return_value=(status, locations)) as probe:
+                    result = qa.perform(site, pause=0)
+                fetch.assert_called_once_with(target)
+                probe.assert_called_once_with(alias)
+                self.assertEqual(result["retired_aliases"][0]["errors"], expected)
+                self.assertEqual(result["status"], "fail" if expected else "pass")
+
+    def test_retired_alias_probe_does_not_follow_location(self):
+        from email.message import Message
+        from io import BytesIO
+        from urllib.error import HTTPError
+        headers = Message()
+        headers["Location"] = "https://other.invalid/private/"
+        response = HTTPError(HOME + "/old/", 301, "Moved", headers, BytesIO())
+        with patch.object(qa.ALIAS_OPENER, "open", side_effect=response) as request:
+            self.assertEqual(qa.retired_alias_probe(HOME + "/old/"), (301, [headers["Location"]]))
+        self.assertEqual(request.call_count, 1)
+        self.assertIsNone(qa._NoAliasRedirect().redirect_request(None, None, 301, "", headers, headers["Location"]))
+
+    def test_retired_alias_skips_blocked_and_unconfigured(self):
+        target = HOME + "/en/catalog/"
+        alias = HOME + "/old-catalog/"
+        site = {**SITE, "live_qa": {"retired_aliases": {"/old-catalog/": "/en/catalog/"}}}
+        robots = RobotsPolicy("User-agent: *\nDisallow: /old-catalog/")
+        with patch.object(qa, "retired_alias_probe") as probe:
+            self.assertEqual(qa.audit_retired_aliases(SITE, [], [], robots, 0), [])
+            result = qa.audit_retired_aliases(site, [alias], [], robots, 0)
+        probe.assert_not_called()
+        self.assertIn("retired_alias_in_sitemap", result[0]["errors"])
+        self.assertIn("retired_alias_target_not_audited_indexable", result[0]["errors"])
+        self.assertIn("retired_alias_robots_disallowed", result[0]["errors"])
+
+    def test_retired_alias_config_rejects_unsafe_paths_and_chains(self):
+        for aliases in (
+            {"/old/": "https://other.invalid/new/"},
+            {"/old/": "/new/?private=1"},
+            {"/../old/": "/new/"},
+            {"/old/": "/old/"},
+            {"/a/": "/b/", "/b/": "/c/"},
+            {"/private/old/": "/new/"},
+        ):
+            with self.subTest(aliases=aliases), self.assertRaises(ValueError):
+                validate_site({**SITE, "live_qa": {"retired_aliases": aliases, "robots_exclusions": ["/private/"]}})
 
 
 if __name__ == "__main__":

@@ -7,9 +7,9 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.error import HTTPError, URLError
-from urllib.request import Request
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import seo_growth_core as core
 from .profiles import load_config, validate_site, locale_for, root_slash, MAX_PAGES
@@ -145,6 +145,65 @@ def googlebot_sample(url, site):
                 "errors": [type(exc).__name__]}
 
 
+class _NoAliasRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Record the original response only. Never fetch a Location from this probe.
+        return None
+
+
+ALIAS_OPENER = build_opener(_NoAliasRedirect)
+
+
+def retired_alias_probe(url):
+    """Read the status and the first hop without following any redirect."""
+    req = Request(url, headers={"User-Agent": core.AGENT, "Accept": "text/html"})
+    try:
+        with ALIAS_OPENER.open(req, timeout=core.TIMEOUT) as resp:
+            return resp.status, resp.headers.get_all("Location", [])
+    except HTTPError as exc:
+        try:
+            return exc.code, exc.headers.get_all("Location", []) if exc.headers else []
+        finally:
+            exc.close()
+
+
+def audit_retired_aliases(site, sitemap, public, robots, pause=0.20):
+    """Opt-in, bounded same-origin checks of retired URLs outside the sitemap.
+
+    A canonical hint on an alias returning 200 is not a permanent redirect.
+    This checks a consumer's declared migration contract; it does not prove Google's
+    chosen canonical or require every locale-aware entry point to be retired.
+    """
+    home = site["home"].rstrip("/")
+    listed = {root_slash(url) for url in sitemap}
+    audited = {root_slash(page["url"]): page for page in public}
+    results = []
+    for source, target in site.get("live_qa", {}).get("retired_aliases", {}).items():
+        url, destination = home + source, home + target
+        problems = []
+        status = None
+        if url in listed:
+            problems.append("retired_alias_in_sitemap")
+        if destination not in listed or destination not in audited or audited[destination]["errors"]:
+            problems.append("retired_alias_target_not_audited_indexable")
+        if not all(robots.can_fetch(agent, url) for agent in (core.AGENT, "Googlebot")):
+            problems.append("retired_alias_robots_disallowed")
+        else:
+            try:
+                status, locations = retired_alias_probe(url)
+                if status not in (301, 308):
+                    problems.append("retired_alias_not_permanent_redirect")
+                elif len(locations) != 1 or urljoin(url, locations[0]) != destination:
+                    problems.append("retired_alias_wrong_redirect_target")
+            except (URLError, TimeoutError, ValueError, OSError) as exc:
+                problems.append("retired_alias_probe_" + type(exc).__name__)
+            if pause:
+                time.sleep(pause)
+        results.append({"url": url, "expected_target": destination, "status": status,
+                        "errors": problems})
+    return results
+
+
 def perform(site, pause=0.20):
     validate_site(site)
     home = site["home"].rstrip("/")
@@ -216,12 +275,16 @@ def perform(site, pause=0.20):
             errors.append({"url": url, "problem": "googlebot_user_agent_public_sample_difference"})
         if pause:
             time.sleep(pause)
+    aliases = audit_retired_aliases(site, sitemap, public, robots, pause)
+    errors.extend({"url": alias["url"], "problem": error}
+                  for alias in aliases for error in alias["errors"])
     if len(public) != len(sitemap):
         errors.append({"url": site["sitemap"], "problem": "incomplete_public_page_audit"})
     return {"site": site["id"], "date_utc": datetime.now(timezone.utc).isoformat(),
             "status": "pass" if not errors else "fail", "sitemap_urls": len(sitemap),
             "public_pages_fetched": len(public), "public": public,
             **({"configured_hreflang_sitemap": coverage} if coverage is not None else {}),
+            **({"retired_aliases": aliases} if aliases else {}),
             "private_robots": exclusions, "simulated_googlebot": samples,
             "errors": errors, "warnings": warnings,
             "limits": "Public HTTP only; simulated crawler UA, not indexing or ranking evidence."}
@@ -244,6 +307,8 @@ def main():
                  f"Pages: {result['public_pages_fetched']} / {result['sitemap_urls']}",
                  *[f"- {e['url']}: {e['problem']}" for e in result["errors"]],
                  result["limits"]]
+        if aliases := result.get("retired_aliases"):
+            lines.append(f"Retired aliases compliant: {sum(not a['errors'] for a in aliases)} / {len(aliases)}.")
         if coverage := result.get("configured_hreflang_sitemap"):
             lines.append("Configured hreflang URLs in sitemap: "
                          f"{coverage['listed_urls']} / {coverage['configured_urls']}; "
