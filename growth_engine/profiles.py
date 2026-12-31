@@ -157,6 +157,17 @@ def validate_site(site, require_sitemap=True):
         raise ValueError("Invalid response header audit opt-in")
     for key in ("robots_exclusions", "googlebot_samples"):
         path_prefixes(live.get(key, []))
+    aliases = live.get("retired_aliases", {})
+    if not isinstance(aliases, dict) or len(aliases) > 40:
+        raise ValueError("Invalid retired alias policy")
+    forbidden = tuple(site.get("excluded_path_prefixes", [])) + tuple(live.get("robots_exclusions", []))
+    for source, target in aliases.items():
+        if any(not isinstance(p, str) or len(p) > 200
+               or not re.fullmatch(r"/[a-zA-Z0-9/_~-]*", p) or "//" in p
+               or p.startswith(forbidden) for p in (source, target)):
+            raise ValueError("Retired aliases require exact public paths")
+        if source == target or target in aliases:
+            raise ValueError("Retired aliases must have distinct final targets and no chains")
     groups = live.get("hreflang_groups", [])
     if not isinstance(groups, list) or len(groups) > MAX_PAGES:
         raise ValueError("Invalid alternate language groups")
